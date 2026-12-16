@@ -111,7 +111,17 @@ void button(int id, RectF r, S s, bool active = false, int status = -1, float fs
     bool hot = hover == id || pressed == id;
     int bg = active ? p.accent : hot ? p.tint : p.surface;
     int ink = active ? (state.theme >= 3 ? p.bg : 0xffffff) : hot ? p.accent : p.ink;
-    box(r, 14, bg, status >= 0 ? status : hot || active ? p.accent : p.line);
+    int border = status >= 0 ? status : hot || active ? p.accent : p.line;
+    if (id == 21) {
+        if (hover == id) {
+            auto dim = [](int channel) { return (channel & 255) * 84 / 100; };
+            bg = (dim(bg >> 16) << 16) | (dim(bg >> 8) << 8) | dim(bg);
+            if (pressed == id)
+                r.Y += 2.f; // Keep the hit region fixed while moving the face and label.
+        }
+        border = -1;
+    }
+    box(r, 14, bg, border);
     if (!s.empty())
         label(s, r, fs, status >= 0 ? status : ink, true);
 }
@@ -166,7 +176,7 @@ void drawAvatar(float cx, float cy, float radius, int id) {
     g->SetClip(&circle);
     pictures->render(*g, centered(cx, cy, pictures->custom ? radius * 2 : radius * 1.72f), logoTint(), true);
     g->Restore(old);
-    Pen rim(col(hot ? 0x9E88FF : 0x8266ED), hot ? 3.f : 2.35f);
+    Pen rim(col(p.accent), hot ? 3.f : 2.35f);
     g->DrawEllipse(&rim, cx - radius + 1.5f, cy - radius + 1.5f, 2 * radius - 3, 2 * radius - 3);
 }
 // DB-ESKD DrawGearGlyph: six circular cutouts and the central hole.
@@ -414,9 +424,9 @@ void paint() {
     box({1, 1, width - 2, height - 2}, 12, p.bg, p.line);
     label(L"Настройки", {20, 14, 380, 32}, 21, p.ink, true, false, true);
     label(L"Тема", {20, 55, 380, 24}, 15, p.sub, false, false, true);
-    constexpr int swatches[][4] = {{0xF4F2FD, 0x7660C3, 0x8A76FA, 0x5C43D6},
-                                   {0xF1E9E3, 0x7C6456, 0xCEAD96, 0x9C7A62},
-                                   {0xFFE7F0, 0xBC3371, 0xFF3D95, 0xE20868}};
+    constexpr int swatches[][4] = {{0xF4F2FD, 0xA995E1, 0x8A76FA, 0x5C43D6},
+                                   {0xF1E9E3, 0xBEA18E, 0xCEAD96, 0x9C7A62},
+                                   {0xFFE7F0, 0xE88BB4, 0xFF3D95, 0xE20868}};
     for (int i = 0; i < 3; i++) {
         auto r = card(i);
         auto colors = swatches[i];
@@ -424,17 +434,7 @@ void paint() {
         int border = selected || hot == i ? p.accent : p.line;
         preview(r, 8, colors[0], colors[1], border, selected);
         preview({r.X + 9, r.Y + 15, 18, 18}, 9, colors[2], colors[3], border, selected);
-        // Keep lettering readable across the diagonal on either theme.
-        for (int side = 0; side < 2; side++) {
-            auto old = g->Save();
-            GraphicsPath mask;
-            PointF tri[] = {{r.GetRight(), r.Y}, {r.GetRight(), r.GetBottom()}, {r.X, r.GetBottom()}};
-            mask.AddPolygon(tri, 3);
-            g->SetClip(&mask, side ? CombineModeIntersect : CombineModeExclude);
-            label(palettes[i].name, {r.X + 33, r.Y, 87, 50}, 15, side ? 0xffffff : 0x282338, selected, false,
-                  true);
-            g->Restore(old);
-        }
+        label(palettes[i].name, {r.X + 33, r.Y, 87, 50}, 15, palettes[i].ink, selected, false, true);
     }
     label(state.zoom || dragging ? L"Масштаб интерфейса · вручную" : L"Масштаб интерфейса · системный",
           {20, 153, 310, 27}, 15, p.sub, false, false, true);
@@ -701,7 +701,9 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         break;
     case WM_LBUTTONDOWN:
-        pressed = hit(lp);
+        pressed = hover = hit(lp);
+        if (pressed == 21)
+            RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
         GetCursorPos(&origin);
         if (pressed)
             SetCapture(h);
