@@ -9,12 +9,14 @@
 
 #include "game.h"
 #include <cmath>
+#include <cassert>
 // Some Windows SDK versions use unqualified min and max in GDI+ headers.
 namespace Gdiplus {
 using std::max;
 using std::min;
 } // namespace Gdiplus
 #include <gdiplus.h>
+#include "avatar.h"
 #include <string>
 using namespace Gdiplus;
 using S = std::wstring;
@@ -55,6 +57,7 @@ void persist(bool load = false) {
     RegCloseKey(key);
 }
 HWND win, edit;
+HBRUSH fieldBrush = nullptr;
 HFONT editFont;
 Graphics *g;
 Palette p;
@@ -103,6 +106,7 @@ void label(S s, RectF r, float size, int color, bool bold = false, bool mono = f
     }
 }
 void button(int id, RectF r, S s, bool active = false, int status = -1, float fs = 16) {
+    assert(id > 0 && id < 64 && zones[id].Width == 0 && "Duplicate button hit region");
     zones[id] = r;
     bool hot = hover == id || pressed == id;
     int bg = active ? p.accent : hot ? p.tint : p.surface;
@@ -111,45 +115,64 @@ void button(int id, RectF r, S s, bool active = false, int status = -1, float fs
     if (!s.empty())
         label(s, r, fs, status >= 0 ? status : ink, true);
 }
-// Keep one handle per size. LR_SHARED may return an earlier, differently sized icon.
+avatar::Assets *pictures;
+COLORREF colorRef(int rgb) { return RGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
+COLORREF logoTint() { return colorRef(palettes[state.theme].accent); }
 struct IconCache {
-    HICON handles[257]{};
+    HICON handles[6][257]{};
     ~IconCache() {
-        for (auto icon : handles)
-            if (icon)
-                DestroyIcon(icon);
+        for (auto &row : handles)
+            for (auto icon : row)
+                if (icon)
+                    DestroyIcon(icon);
     }
 } icons;
 HICON appIcon(int size) {
-    auto &handle = icons.handles[std::clamp(size, 1, 256)];
-    if (!handle)
-        handle = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON,
-                                               size, size, LR_DEFAULTCOLOR));
-    return handle;
+    size = std::clamp(size, 1, 256);
+    HICON &icon = icons.handles[state.theme][size];
+    if (!icon && pictures->logo) {
+        Bitmap frame(size, size, PixelFormat32bppARGB);
+        {
+            Graphics canvas(&frame);
+            canvas.Clear(Color(0, 0, 0, 0));
+            pictures->render(canvas, {0, 0, size, size}, logoTint(), false);
+        }
+        frame.GetHICON(&icon);
+    }
+    if (!icon)
+        icon = static_cast<HICON>(
+            LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON, size, size, 0));
+    return icon;
 }
 void windowIcons(HWND h) {
     UINT dpi = GetDpiForWindow(h);
     SendMessageW(h, WM_SETICON, ICON_BIG, (LPARAM)appIcon(GetSystemMetricsForDpi(SM_CXICON, dpi)));
     SendMessageW(h, WM_SETICON, ICON_SMALL, (LPARAM)appIcon(GetSystemMetricsForDpi(SM_CXSMICON, dpi)));
 }
-void cat(float x, float y, float side) {
-    int size = int(std::lround(side * scale));
-    int frame = 256;
-    for (int n : {16, 20, 24, 32, 40, 48, 64, 128, 256})
-        if (n >= size) {
-            frame = n;
-            break;
-        }
-    HICON icon = appIcon(frame);
-    HDC dc = g->GetHDC();
-    DrawIconEx(dc, int(std::lround(x * scale)) - size / 2, int(std::lround(y * scale)) - size / 2, icon, size,
-               size, 0, nullptr, DI_NORMAL);
-    g->ReleaseHDC(dc);
+Rect centered(float x, float y, float side) {
+    int n = int(std::lround(side));
+    return {int(std::lround(x - side / 2)), int(std::lround(y - side / 2)), n, n};
+}
+void cat(float x, float y, float side) { pictures->render(*g, centered(x, y, side), logoTint(), false); }
+void drawAvatar(float cx, float cy, float radius, int id) {
+    zones[id] = {cx - radius, cy - radius, radius * 2, radius * 2};
+    bool hot = hover == id || pressed == id;
+    auto old = g->Save();
+    float inner = radius - 2;
+    GraphicsPath circle;
+    circle.AddEllipse(cx - inner, cy - inner, inner * 2, inner * 2);
+    SolidBrush fill(col(hot ? p.tint : p.surface));
+    g->FillPath(&fill, &circle);
+    g->SetClip(&circle);
+    pictures->render(*g, centered(cx, cy, pictures->custom ? radius * 2 : radius * 1.72f), logoTint(), true);
+    g->Restore(old);
+    Pen rim(col(hot ? 0x9E88FF : 0x8266ED), hot ? 3.f : 2.35f);
+    g->DrawEllipse(&rim, cx - radius + 1.5f, cy - radius + 1.5f, 2 * radius - 3, 2 * radius - 3);
 }
 // DB-ESKD DrawGearGlyph: six circular cutouts and the central hole.
 void gear(float x, float y) {
     bool active = hover == 2 || pressed == 2;
-    const int background = active ? p.tint : p.surface;
+    const int background = p.bg;
     const float radius = 42.f * 0.33f;
     dot(x, y, radius, active ? p.accent : p.sub);
     for (int i = 0; i < 6; i++) {
@@ -170,11 +193,14 @@ void layout() {
     B = std::min(930.f, W - 64);
     X = (W - B) / 2;
     if (edit) {
-        MoveWindow(edit, int((X + 34) * scale), int((H / 2 - 107) * scale), int((B - 68) * scale),
-                   int(37 * scale), TRUE);
-        auto font = CreateFontW(-int(19 * scale), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
-                                CLEARTYPE_QUALITY, 0, L"Segoe UI");
-        SendMessageW(edit, WM_SETFONT, (WPARAM)font, TRUE);
+        int height = int(std::lround(26 * scale));
+        auto font = CreateFontW(-int(std::lround(18 * scale)), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                CLEARTYPE_NATURAL_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+        SendMessageW(edit, WM_SETFONT, (WPARAM)font, FALSE);
+        MoveWindow(edit, int((X + 143) * scale), int((H / 2 - 114) * scale), int((B - 346) * scale), height,
+                   TRUE);
+        SendMessageW(edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
         if (editFont)
             DeleteObject(editFont);
         editFont = font;
@@ -258,7 +284,15 @@ void panel() {
     float y = H / 2 - 183;
     box({X, y, B, 409}, 23, p.surface, p.line);
     if (page == 1) {
-        label(L"Фамилия, имя, отчество", {X + 31, y + 24, B - 62, 32}, 17, p.sub, true, false, true);
+        drawAvatar(X + 71, y + 66, 40, 23);
+        label(L"Фамилия, имя, отчество", {X + 128, y + 17, B - 318, 32}, 16, p.sub, true, false, true);
+        zones[26] = {X + 128, y + 54, B - 318, 50};
+        box(zones[26], 12, p.bg, GetFocus() == edit || hover == 26 ? p.accent : p.line);
+        button(24, {X + B - 176, y + 20, 143, 39}, L"Загрузить", false, -1, 15);
+        if (pictures->custom)
+            button(25, {X + B - 176, y + 67, 143, 39}, L"Вернуть кота", false, -1, 14);
+        else
+            label(L"PNG или SVG", {X + B - 176, y + 67, 143, 39}, 14, p.sub);
         label(L"Верно с первой попытки", {X + 31, y + 126, B - 230, 36}, 21, p.ink, true, false, true);
         label(to_wstring(game.correct()) + L" из " + to_wstring(N), {X + B - 177, y + 125, 149, 38}, 24,
               p.accent, true);
@@ -296,12 +330,11 @@ void draw() {
     cat(X + 23, t + 23, 46);
     label(page == 1 ? L"Личный кабинет" : L"CatCards", {X + 66, t, B - 200, 46}, 24, p.ink, true, false, true);
     if (page)
-        button(21, {X + B - 117, t, 117, 46}, L"К игре");
+        button(22, {X + B - 117, t, 117, 46}, L"К игре");
     else {
-        button(2, {X + B - 105, t, 46, 46}, L"");
+        zones[2] = {X + B - 105, t, 46, 46};
         gear(X + B - 82, t + 23);
-        button(1, {X + B - 48, t, 48, 46}, L"");
-        cat(X + B - 24, t + 23, 40);
+        drawAvatar(X + B - 24, t + 23, 23, 1);
     }
     if (page)
         panel();
@@ -312,14 +345,16 @@ void switchPage(int next) {
     if (edit) {
         GetWindowTextW(edit, state.name, 101);
         DestroyWindow(edit);
+        DeleteObject(fieldBrush);
+        fieldBrush = nullptr;
         edit = nullptr;
         DeleteObject(editFont);
         editFont = nullptr;
     }
     page = next;
     if (page == 1) {
-        edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", state.name, WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0,
-                               0, 0, 0, win, nullptr, GetModuleHandleW(nullptr), nullptr);
+        edit = CreateWindowExW(0, L"EDIT", state.name, WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 0, 0, win,
+                               nullptr, GetModuleHandleW(nullptr), nullptr);
         SendMessageW(edit, EM_SETLIMITTEXT, 100, 0);
         SetFocus(edit);
     } else
@@ -435,6 +470,7 @@ void position() {
         DeleteObject(region);
 }
 void apply() {
+    windowIcons(win);
     pending = current();
     persist();
     layout();
@@ -560,8 +596,13 @@ void act(int id) {
     }
     if (id == 1)
         switchPage(1);
-    else if (id == 21)
+    else if (id == 21 || id == 22)
         switchPage(0);
+    else if (id == 23 || id == 24 || id == 25) {
+        pictures->change(win, id == 25);
+        SetFocus(edit);
+    } else if (id == 26)
+        SetFocus(edit);
     else if (id == 20 || id == 18 || id == 19) {
         if (id == 20 && MessageBoxW(win, L"Сбросить результат текущего круга и перемешать карточки?",
                                     L"Новый круг", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
@@ -590,6 +631,21 @@ int hit(LPARAM l) {
 POINT origin;
 LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+    case WM_CTLCOLOREDIT:
+        if (edit && (HWND)lp == edit) {
+            HDC dc = (HDC)wp;
+            auto &colors = palettes[state.theme];
+            SetTextColor(dc, colorRef(colors.ink));
+            SetBkColor(dc, colorRef(colors.bg));
+            if (!fieldBrush)
+                fieldBrush = CreateSolidBrush(colorRef(colors.bg));
+            return (LRESULT)fieldBrush;
+        }
+        break;
+    case WM_COMMAND:
+        if (edit && (HWND)lp == edit && (HIWORD(wp) == EN_SETFOCUS || HIWORD(wp) == EN_KILLFOCUS))
+            InvalidateRect(h, nullptr, FALSE);
+        break;
     case WM_CREATE:
         win = h;
         layout();
@@ -660,7 +716,10 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             hover = id;
             InvalidateRect(h, nullptr, FALSE);
         }
-        SetCursor(LoadCursorW(nullptr, drag ? IDC_SIZEALL : hover ? IDC_HAND : IDC_ARROW));
+        SetCursor(LoadCursorW(nullptr, drag          ? IDC_SIZEALL
+                                       : hover == 26 ? IDC_IBEAM
+                                       : hover       ? IDC_HAND
+                                                     : IDC_ARROW));
         TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, h, 0};
         TrackMouseEvent(&track);
         return 0;
@@ -706,6 +765,8 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         DestroyWindow(h);
         return 0;
     case WM_DESTROY:
+        if (fieldBrush)
+            DeleteObject(fieldBrush);
         if (editFont)
             DeleteObject(editFont);
         PostQuitMessage(0);
@@ -719,6 +780,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     GdiplusStartupInput input;
     if (GdiplusStartup(&token, &input, nullptr) != Ok)
         return 1;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    avatar::Assets assets;
+    pictures = &assets;
+    assets.load();
     game.start(rng);
     persist(true);
     back = game.choice != 0;
@@ -762,6 +827,10 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
 
     UnregisterClassW(menu.lpszClassName, inst);
     UnregisterClassW(wc.lpszClassName, inst);
+    assets.logo.reset();
+    assets.stream.Reset();
+    if (SUCCEEDED(com))
+        CoUninitialize();
     GdiplusShutdown(token);
     return 0;
 }
