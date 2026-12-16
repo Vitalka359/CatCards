@@ -1,10 +1,19 @@
 #define NOMINMAX
+#ifndef UNICODE
 #define UNICODE
+#endif
+#ifndef _UNICODE
 #define _UNICODE
+#endif
 #include <windows.h>
 
 #include "game.h"
 #include <cmath>
+// Some Windows SDK versions use unqualified min and max in GDI+ headers.
+namespace Gdiplus {
+using std::max;
+using std::min;
+}
 #include <gdiplus.h>
 #include <string>
 using namespace Gdiplus;
