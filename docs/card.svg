@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="336" viewBox="0 0 1120 336" role="img" aria-labelledby="title description">
+  <title id="title">CatCards — две стороны карточки</title>
+  <desc id="description">В каком стандарте появилась std::make_unique? В C++14. Функция создаёт объект и возвращает владеющий им unique_ptr.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="1">
+      <stop stop-color="#e4e6ff"/><stop offset="1" stop-color="#d5ddf6"/>
+    </linearGradient>
+  </defs>
+  <rect width="1120" height="336" rx="26" fill="url(#paper)"/>
+  <rect x="48" y="46" width="486" height="266" rx="22" fill="#bec6ea"/>
+  <rect x="40" y="39" width="502" height="266" rx="22" fill="#f3f4ff"/>
+  <rect x="32" y="32" width="518" height="266" rx="22" fill="#fff"/>
+  <rect x="570" y="32" width="518" height="266" rx="22" fill="#20263b"/>
+  <g font-family="DejaVu Sans, Segoe UI, sans-serif">
+    <g font-size="15" font-weight="bold" letter-spacing="2">
+      <text x="64" y="76" fill="#5157ca">01   /   ВОПРОС</text>
+      <text x="602" y="76" fill="#acadff">02   /   ОБОРОТ</text>
+    </g>
+    <text x="64" y="127" font-size="20" fill="#586487">В каком стандарте появилась</text>
+    <text x="64" y="175" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="36" font-weight="bold" fill="#202946">std::make_unique<tspan fill="#5157ca">?</tspan></text>
+    <g fill="#eff2fb"><rect x="64" y="215" width="84" height="46" rx="11"/><rect x="156" y="215" width="84" height="46" rx="11"/><rect x="248" y="215" width="84" height="46" rx="11" fill="#5157ca"/><rect x="340" y="215" width="84" height="46" rx="11"/><rect x="432" y="215" width="84" height="46" rx="11"/></g>
+    <g font-size="17" font-weight="bold" fill="#202946" text-anchor="middle">
+      <text x="106" y="244">C++98</text><text x="198" y="244">C++11</text><text x="290" y="244" fill="white">C++14</text><text x="382" y="244">C++17</text><text x="474" y="244">C++20</text>
+    </g>
+    <path d="M947 69l5 5 10-12" fill="none" stroke="#67dfbd" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="974" y="76" font-size="20" font-weight="bold" fill="#67dfbd">C++14</text>
+    <g font-size="21" fill="#f3f5ff">
+      <text x="602" y="135">Создаёт объект и возвращает</text>
+      <text x="602" y="170"><tspan fill="#bdc3ff" font-family="DejaVu Sans Mono, Consolas, monospace">unique_ptr</tspan>, который им владеет.</text>
+    </g>
+    <rect x="602" y="210" width="454" height="56" rx="12" fill="#121523"/>
+    <text x="625" y="244" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="19" fill="#f3f5ff"><tspan fill="#bdc3ff">auto</tspan> c = std::make_unique&lt;<tspan fill="#67dfbd">Cat</tspan>&gt;();</text>
+  </g>
+</svg>
