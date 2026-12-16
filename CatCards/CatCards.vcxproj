@@ -61,6 +61,8 @@
     <ClCompile Include="CatCards.cpp" />
     <ClInclude Include="game.h" />
     <ClInclude Include="deck.h" />
+    <ResourceCompile Include="CatCards.rc" />
+    <Image Include="CatCards.ico" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />

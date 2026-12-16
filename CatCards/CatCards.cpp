@@ -13,7 +13,7 @@
 namespace Gdiplus {
 using std::max;
 using std::min;
-}
+} // namespace Gdiplus
 #include <gdiplus.h>
 #include <string>
 using namespace Gdiplus;
@@ -47,8 +47,8 @@ void persist(bool load = false) {
         State copy;
         DWORD bytes = sizeof copy, type;
         if (!RegQueryValueExW(key, L"Session1", nullptr, &type, (BYTE *)&copy, &bytes) && type == REG_BINARY &&
-            bytes == sizeof copy && copy.version == 1 && copy.theme >= 0 && copy.theme < 6 && copy.zoom >= 0 &&
-            copy.zoom <= 175 && copy.game.valid() && !copy.name[100])
+            bytes == sizeof copy && copy.version == 1 && copy.theme >= 0 && copy.theme < 6 &&
+            (copy.zoom == 0 || copy.zoom >= 80) && copy.zoom <= 250 && copy.game.valid() && !copy.name[100])
             state = copy;
     } else
         RegSetValueExW(key, L"Session1", 0, REG_BINARY, (BYTE *)&state, sizeof state);
@@ -82,11 +82,6 @@ void dot(float x, float y, float r, int c) {
     SolidBrush brush(col(c));
     g->FillEllipse(&brush, x - r, y - r, r * 2, r * 2);
 }
-void line(float a, float b, float x, float y, int c, float width = 2) {
-    Pen pen(col(c), width);
-    pen.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
-    g->DrawLine(&pen, a, b, x, y);
-}
 void label(S s, RectF r, float size, int color, bool bold = false, bool mono = false, bool left = false,
            bool wrap = false) {
     StringFormat f;
@@ -116,36 +111,58 @@ void button(int id, RectF r, S s, bool active = false, int status = -1, float fs
     if (!s.empty())
         label(s, r, fs, status >= 0 ? status : ink, true);
 }
-void cat(float x, float y, float k) {
-    auto save = g->Save();
-    g->TranslateTransform(x, y);
-    g->ScaleTransform(k, k);
-    PointF ears[] = {{-14, 2}, {-13, -13}, {-5, -8}, {5, -8}, {13, -13}, {14, 2}};
-    SolidBrush fur(col(p.accent));
-    g->FillPolygon(&fur, ears, 6);
-    g->FillEllipse(&fur, -14, -8, 28, 20);
-    int c = state.theme >= 3 ? p.bg : 0xffffff;
-    for (int i : {-1, 1}) {
-        dot(5.f * i, 1, 1.6f, c);
-        line(0, 4, 2.f * i, 5.5f, c, 1.4f);
+// Keep one handle per size. LR_SHARED may return an earlier, differently sized icon.
+struct IconCache {
+    HICON handles[257]{};
+    ~IconCache() {
+        for (auto icon : handles)
+            if (icon)
+                DestroyIcon(icon);
     }
-    g->Restore(save);
+} icons;
+HICON appIcon(int size) {
+    auto &handle = icons.handles[std::clamp(size, 1, 256)];
+    if (!handle)
+        handle = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), IMAGE_ICON,
+                                               size, size, LR_DEFAULTCOLOR));
+    return handle;
 }
+void windowIcons(HWND h) {
+    UINT dpi = GetDpiForWindow(h);
+    SendMessageW(h, WM_SETICON, ICON_BIG, (LPARAM)appIcon(GetSystemMetricsForDpi(SM_CXICON, dpi)));
+    SendMessageW(h, WM_SETICON, ICON_SMALL, (LPARAM)appIcon(GetSystemMetricsForDpi(SM_CXSMICON, dpi)));
+}
+void cat(float x, float y, float side) {
+    int size = int(std::lround(side * scale));
+    int frame = 256;
+    for (int n : {16, 20, 24, 32, 40, 48, 64, 128, 256})
+        if (n >= size) {
+            frame = n;
+            break;
+        }
+    HICON icon = appIcon(frame);
+    HDC dc = g->GetHDC();
+    DrawIconEx(dc, int(std::lround(x * scale)) - size / 2, int(std::lround(y * scale)) - size / 2, icon, size,
+               size, 0, nullptr, DI_NORMAL);
+    g->ReleaseHDC(dc);
+}
+// DB-ESKD DrawGearGlyph: six circular cutouts and the central hole.
 void gear(float x, float y) {
-    int c = hover == 2 ? p.accent : p.ink;
-    for (int i = 0; i < 8; i++) {
-        float a = i * 0.785398f;
-        line(x + 9 * cosf(a), y + 9 * sinf(a), x + 12 * cosf(a), y + 12 * sinf(a), c, 4);
+    bool active = hover == 2 || pressed == 2;
+    const int background = active ? p.tint : p.surface;
+    const float radius = 42.f * 0.33f;
+    dot(x, y, radius, active ? p.accent : p.sub);
+    for (int i = 0; i < 6; i++) {
+        float angle = i * 1.04719755f;
+        dot(x + cosf(angle) * radius * 0.96f, y + sinf(angle) * radius * 0.96f, radius * 0.32f, background);
     }
-    dot(x, y, 10, c);
-    dot(x, y, 6, hover == 2 ? p.tint : p.surface);
-    dot(x, y, 3, c);
+    dot(x, y, radius * 0.38f, background);
 }
 void layout() {
     RECT r;
     GetClientRect(win, &r);
     float dpi = GetDpiForWindow(win) / 96.f;
-    scale = std::min({(state.zoom ? state.zoom / 100.f : 1.f) * dpi, r.right / 680.f, r.bottom / 530.f});
+    scale = std::min({(state.zoom ? state.zoom / 100.f : dpi), r.right / 680.f, r.bottom / 530.f});
     if (scale <= 0)
         scale = 1;
     W = r.right / scale;
@@ -173,7 +190,7 @@ void play() {
     float mid = H / 2 + 17, h = std::min(410.f, H - 304), top = mid - h / 2 - 31;
     if (game.done()) {
         box({X, mid - 180, B, 360}, 26, p.surface, p.line);
-        cat(W / 2, mid - 121, 1.9f);
+        cat(W / 2, mid - 122, 64);
         label(game.review           ? L"Ошибки разобраны!"
               : game.correct() == N ? L"Всё верно!"
                                     : L"Круг завершён",
@@ -263,35 +280,6 @@ void panel() {
         }
         button(20, {X + 34, y + 339, 194, 45}, L"Начать заново");
         button(21, {X + B - 226, y + 339, 192, 45}, L"Сохранить", true);
-    } else {
-        float w = (B - 184) / 3;
-        label(L"Тема оформления", {X + 30, y + 18, B - 60, 34}, 21, p.ink, true, false, true);
-        for (int j = 0; j < 2; j++) {
-            float t = y + 67 + 63 * j;
-            label(j ? L"Тёмная" : L"Светлая", {X + 30, t, 112, 50}, 16, p.sub, true, false, true);
-            for (int i = 0; i < 3; i++) {
-                int k = j * 3 + i;
-                float x = X + 149 + i * w;
-                auto sample = palettes[k];
-                RectF r(x, t, w - 8, 50);
-                zones[30 + k] = r;
-                box(r, 12, sample.bg, k == state.theme || hover == 30 + k ? p.accent : p.line);
-                dot(x + 20, t + 25, 8, sample.accent);
-                if (k == state.theme)
-                    dot(x + 20, t + 25, 3, sample.bg);
-                label(sample.name, {x + 32, t, w - 46, 50}, 16, sample.ink, true);
-            }
-        }
-        label(L"Масштаб интерфейса", {X + 30, y + 199, B - 60, 34}, 20, p.ink, true, false, true);
-        int sizes[] = {0, 85, 100, 110, 125, 150, 175};
-        w = (B - 60) / 7;
-        for (int i = 0; i < 7; i++)
-            button(40 + i, {X + 30 + i * w, y + 246, w - 5, 44}, i ? to_wstring(sizes[i]) + L"%" : L"Авто",
-                   state.zoom == sizes[i], -1, 15);
-        label(L"Авто учитывает масштаб Windows. В маленьком окне игра подстраивается под его размер.",
-              {X + 30, y + 296, B - 60, 43}, 14, p.sub, false, false, true, true);
-        button(22, {X + 30, y + 345, 206, 43}, L"По умолчанию");
-        button(21, {X + B - 208, y + 345, 178, 43}, L"Готово", true);
     }
 }
 void draw() {
@@ -305,19 +293,15 @@ void draw() {
     float t = std::max(12.f, H / 2 - 343);
     if (page)
         t = std::max(10.f, H / 2 - 248);
-    box({X, t, 55, 46}, 14, p.accent);
-    label(L"C++", {X, t, 55, 46}, 19, state.theme >= 3 ? p.bg : 0xffffff, true, true);
-    label(page == 1   ? L"Личный кабинет"
-          : page == 2 ? L"Настройки"
-                      : L"CatCards",
-          {X + 66, t, B - 200, 46}, 24, p.ink, true, false, true);
+    cat(X + 23, t + 23, 46);
+    label(page == 1 ? L"Личный кабинет" : L"CatCards", {X + 66, t, B - 200, 46}, 24, p.ink, true, false, true);
     if (page)
         button(21, {X + B - 117, t, 117, 46}, L"К игре");
     else {
         button(2, {X + B - 105, t, 46, 46}, L"");
         gear(X + B - 82, t + 23);
         button(1, {X + B - 48, t, 48, 46}, L"");
-        cat(X + B - 24, t + 24, 1.07f);
+        cat(X + B - 24, t + 23, 40);
     }
     if (page)
         panel();
@@ -343,22 +327,242 @@ void switchPage(int next) {
     hover = 0;
     layout();
 }
+// Port of DB-ESKD's settings popup. All coordinates below are logical pixels.
+namespace settings {
+HWND popup = nullptr;
+float factor = 1;
+bool dragging = false;
+int hot = -1, pending = 100;
+constexpr int minimum = 80, maximum = 250, step = 5;
+constexpr float width = 420, height = 302;
+int current() {
+    return state.zoom ? state.zoom : std::clamp(MulDiv(GetDpiForWindow(win), 100, 96), minimum, maximum);
+}
+int scaleAt(float x) {
+    float ratio = std::clamp((x - 54) / 312.f, 0.f, 1.f);
+    return minimum + step * int(std::lround(ratio * ((maximum - minimum) / step)));
+}
+RectF card(int i) { return {18.f + i * 132.f, 82, 124, 50}; }
+RectF track() { return {44, 193, 332, 32}; }
+RectF reset() { return {18, 241, 384, 42}; }
+int target(float x, float y) {
+    for (int i = 0; i < 3; i++)
+        if (card(i).Contains(x, y))
+            return i;
+    if (track().Contains(x, y))
+        return 3;
+    return reset().Contains(x, y) ? 4 : -1;
+}
+void preview(RectF r, float radius, int light, int dark, int border, bool selected) {
+    float x = r.X + 1, y = r.Y + 1, w = r.Width - 2, h = r.Height - 2, d = std::min(radius * 2, h);
+    GraphicsPath shape;
+    shape.AddArc(x, y, d, d, 180, 90);
+    shape.AddArc(x + w - d, y, d, d, 270, 90);
+    shape.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+    shape.AddArc(x, y + h - d, d, d, 90, 90);
+    shape.CloseFigure();
+    auto old = g->Save();
+    g->SetClip(&shape);
+    SolidBrush base(col(light)), second(col(dark));
+    g->FillPath(&base, &shape);
+    PointF triangle[] = {{x + w, y}, {x + w, y + h}, {x, y + h}};
+    g->FillPolygon(&second, triangle, 3);
+    g->Restore(old);
+    Pen rim(col(border), selected ? 2.f : 1.f);
+    g->DrawPath(&rim, &shape);
+}
+void paint() {
+    g->Clear(col(p.bg));
+    g->ScaleTransform(factor, factor);
+    g->SetSmoothingMode(SmoothingModeAntiAlias);
+    g->SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    box({1, 1, width - 2, height - 2}, 12, p.bg, p.line);
+    label(L"Настройки", {20, 14, 380, 32}, 21, p.ink, true, false, true);
+    label(L"Тема", {20, 55, 380, 24}, 15, p.sub, false, false, true);
+    constexpr int swatches[][4] = {{0xF4F2FD, 0x7660C3, 0x8A76FA, 0x5C43D6},
+                                   {0xF1E9E3, 0x7C6456, 0xCEAD96, 0x9C7A62},
+                                   {0xFFE7F0, 0xBC3371, 0xFF3D95, 0xE20868}};
+    for (int i = 0; i < 3; i++) {
+        auto r = card(i);
+        auto colors = swatches[i];
+        bool selected = state.theme % 3 == i;
+        int border = selected || hot == i ? p.accent : p.line;
+        preview(r, 8, colors[0], colors[1], border, selected);
+        preview({r.X + 9, r.Y + 15, 18, 18}, 9, colors[2], colors[3], border, selected);
+        // Keep lettering readable across the diagonal on either theme.
+        for (int side = 0; side < 2; side++) {
+            auto old = g->Save();
+            GraphicsPath mask;
+            PointF tri[] = {{r.GetRight(), r.Y}, {r.GetRight(), r.GetBottom()}, {r.X, r.GetBottom()}};
+            mask.AddPolygon(tri, 3);
+            g->SetClip(&mask, side ? CombineModeIntersect : CombineModeExclude);
+            label(palettes[i].name, {r.X + 33, r.Y, 87, 50}, 15, side ? 0xffffff : 0x282338, selected, false,
+                  true);
+            g->Restore(old);
+        }
+    }
+    label(state.zoom || dragging ? L"Масштаб интерфейса · вручную" : L"Масштаб интерфейса · системный",
+          {20, 153, 310, 27}, 15, p.sub, false, false, true);
+    label(to_wstring(pending) + L"%", {340, 153, 64, 27}, 16, p.ink, true);
+    label(L"A", {18, 190, 32, 36}, 15, p.sub);
+    label(L"A", {369, 184, 36, 44}, 23, p.sub, true);
+    float x = 54 + 312.f * (pending - minimum) / (maximum - minimum);
+    box({54, 206, 312, 6}, 3, p.line);
+    if (x > 54)
+        box({54, 206, x - 54, 6}, 3, p.accent);
+    dot(x, 209, dragging || hot == 3 ? 8.f : 7.f, p.accent);
+    box(reset(), 8, hot == 4 ? p.tint : p.surface, hot == 4 ? p.accent : p.line);
+    label(L"Вернуть вид по умолчанию", reset(), 15, p.ink);
+}
+void position() {
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(MonitorFromWindow(win, MONITOR_DEFAULTTONEAREST), &mi);
+    auto a = mi.rcWork;
+    factor = std::min({current() / 100.f, (a.right - a.left - 16) / width, (a.bottom - a.top - 16) / height});
+    int w = int(std::lround(width * factor)), h = int(std::lround(height * factor));
+    auto r = zones[2];
+    POINT pt{LONG(r.GetRight() * scale), LONG(r.GetBottom() * scale)};
+    ClientToScreen(win, &pt);
+    int x = std::clamp<int>(pt.x - w, a.left + 8, a.right - w - 8);
+    int y = pt.y + int(6 * factor);
+    if (y + h > a.bottom - 8)
+        y = pt.y - int(r.Height * scale + 6 * factor) - h;
+    y = std::clamp<int>(y, a.top + 8, a.bottom - h - 8);
+    SetWindowPos(popup, HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    int d = int(24 * factor);
+    HRGN region = CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d);
+    if (!SetWindowRgn(popup, region, TRUE))
+        DeleteObject(region);
+}
+void apply() {
+    pending = current();
+    persist();
+    layout();
+    RedrawWindow(win, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+    position();
+    InvalidateRect(popup, nullptr, FALSE);
+}
+LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        auto dc = BeginPaint(h, &ps);
+        RECT r;
+        GetClientRect(h, &r);
+        if (r.right && r.bottom) {
+            Bitmap buffer(r.right, r.bottom, PixelFormat32bppPARGB);
+            {
+                Graphics canvas(&buffer);
+                auto previous = g;
+                g = &canvas;
+                paint();
+                g = previous;
+            }
+            Graphics output(dc);
+            output.DrawImage(&buffer, 0, 0, int(r.right), int(r.bottom));
+        }
+        EndPaint(h, &ps);
+        return 0;
+    }
+    case WM_MOUSEMOVE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP: {
+        float x = short(LOWORD(lp)) / factor, y = short(HIWORD(lp)) / factor;
+        int item = target(x, y);
+        if (msg == WM_MOUSEMOVE) {
+            TRACKMOUSEEVENT trackLeave{sizeof(trackLeave), TME_LEAVE, h, 0};
+            TrackMouseEvent(&trackLeave);
+            SetCursor(LoadCursorW(nullptr, dragging || item == 3 ? IDC_SIZEWE
+                                           : item >= 0           ? IDC_HAND
+                                                                 : IDC_ARROW));
+            if (hot == item && !dragging)
+                return 0;
+            hot = item;
+        }
+        if (msg == WM_LBUTTONDOWN) {
+            if (item >= 0 && item < 3) {
+                state.theme = state.theme == item ? item + 3 : item;
+                apply();
+                return 0;
+            }
+            if (item == 4) {
+                state.zoom = state.theme = 0;
+                apply();
+                return 0;
+            }
+            if (item == 3) {
+                dragging = true;
+                SetCapture(h);
+            }
+        }
+        if (dragging) {
+            pending = scaleAt(x);
+            if (msg == WM_LBUTTONUP) {
+                dragging = false;
+                ReleaseCapture();
+                state.zoom = pending;
+                apply();
+            }
+        }
+        InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        if (dragging) {
+            dragging = false;
+            pending = current();
+            InvalidateRect(h, nullptr, FALSE);
+        }
+        return 0;
+    case WM_MOUSELEAVE:
+        hot = -1;
+        InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE)
+            DestroyWindow(h);
+        return 0;
+    case WM_ACTIVATE:
+        if (LOWORD(wp) == WA_INACTIVE && popup == h)
+            DestroyWindow(h);
+        return 0;
+    case WM_NCDESTROY:
+        popup = nullptr;
+        dragging = false;
+        hot = -1;
+        InvalidateRect(win, nullptr, FALSE);
+        break;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+void show() {
+    if (popup) {
+        DestroyWindow(popup);
+        return;
+    }
+    pending = current();
+    popup = CreateWindowExW(WS_EX_TOOLWINDOW, L"CatCardsSettings", L"Настройки", WS_POPUP, 0, 0, 0, 0, win,
+                            nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!popup)
+        return;
+    position();
+    ShowWindow(popup, SW_SHOW);
+    SetFocus(popup);
+}
+} // namespace settings
+
 void act(int id) {
-    if (id == 1 || id == 2)
-        switchPage(id);
+    if (id == 2) {
+        settings::show();
+        return;
+    }
+    if (id == 1)
+        switchPage(1);
     else if (id == 21)
         switchPage(0);
-    else if (id == 22) {
-        state.theme = 0;
-        state.zoom = 0;
-        layout();
-    } else if (id >= 30 && id <= 35)
-        state.theme = id - 30;
-    else if (id >= 40 && id <= 46) {
-        int sizes[] = {0, 85, 100, 110, 125, 150, 175};
-        state.zoom = sizes[id - 40];
-        layout();
-    } else if (id == 20 || id == 18 || id == 19) {
+    else if (id == 20 || id == 18 || id == 19) {
         if (id == 20 && MessageBoxW(win, L"Сбросить результат текущего круга и перемешать карточки?",
                                     L"Новый круг", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
             return;
@@ -394,6 +598,7 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         ((MINMAXINFO *)lp)->ptMinTrackSize = {640, 540};
         return 0;
     case WM_DPICHANGED: {
+        windowIcons(h);
         auto r = (RECT *)lp;
         SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER);
         layout();
@@ -430,6 +635,15 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         EndPaint(h, &ps);
         return 0;
     }
+    case WM_MOUSEACTIVATE:
+        if (settings::popup && HIWORD(lp) == WM_LBUTTONDOWN) {
+            POINT pt;
+            GetCursorPos(&pt);
+            ScreenToClient(h, &pt);
+            if (zones[2].Contains(pt.x / scale, pt.y / scale))
+                return MA_ACTIVATEANDEAT;
+        }
+        break;
     case WM_LBUTTONDOWN:
         pressed = hit(lp);
         GetCursorPos(&origin);
@@ -499,22 +713,6 @@ LRESULT CALLBACK proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
-HICON makeIcon() {
-    Bitmap image(64, 64, PixelFormat32bppARGB);
-    {
-        Graphics canvas(&image);
-        g = &canvas;
-        p = palettes[0];
-        g->SetSmoothingMode(SmoothingModeAntiAlias);
-        g->Clear(Color(0, 0, 0, 0));
-        box({0, 0, 64, 64}, 15, p.tint);
-        cat(32, 33, 1.75f);
-        g = nullptr;
-    }
-    HICON icon = nullptr;
-    image.GetHICON(&icon);
-    return icon;
-}
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     ULONG_PTR token;
@@ -524,13 +722,22 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     game.start(rng);
     persist(true);
     back = game.choice != 0;
-    WNDCLASSW wc{};
-    wc.hIcon = makeIcon();
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.hIcon = appIcon(32);
+    wc.hIconSm = appIcon(16);
     wc.hInstance = inst;
     wc.lpfnWndProc = proc;
     wc.lpszClassName = L"CatCards";
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    RegisterClassW(&wc);
+    if (!RegisterClassExW(&wc))
+        return 3;
+    auto menu = wc;
+    menu.lpszClassName = L"CatCardsSettings";
+    menu.lpfnWndProc = settings::procedure;
+    menu.style = CS_DROPSHADOW;
+    if (!RegisterClassExW(&menu))
+        return 4;
     RECT area;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
     int w = std::min<int>(area.right - area.left, MulDiv(1050, GetDpiForSystem(), 96));
@@ -540,6 +747,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
                         (area.top + area.bottom - h) / 2, w, h, nullptr, nullptr, inst, nullptr);
     if (!win)
         return 2;
+    windowIcons(win);
     ShowWindow(win, show);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
@@ -551,8 +759,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
-    if (wc.hIcon)
-        DestroyIcon(wc.hIcon);
+
+    UnregisterClassW(menu.lpszClassName, inst);
+    UnregisterClassW(wc.lpszClassName, inst);
     GdiplusShutdown(token);
     return 0;
 }
