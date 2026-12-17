@@ -1,44 +1,71 @@
 #include "application.h"
 
-void Application::act(int id) {
-    if (id == 2) {
+int Application::answerYear(Button id) {
+    const auto found = std::find(answerButtons.begin(), answerButtons.end(), id);
+    return found == answerButtons.end() ? 0 : years[found - answerButtons.begin()];
+}
+
+void Application::act(Button id) {
+    switch (id) {
+    case Button::Settings:
         showSettings();
         return;
-    }
-    if (id == 1)
-        switchPage(1);
-    else if (id == 21 || id == 22)
-        switchPage(0);
-    else if (id == 23 || id == 24 || id == 25) {
-        pictures.change(win, id == 25);
+    case Button::Profile:
+        switchPage(Page::Profile);
+        break;
+    case Button::Save:
+    case Button::BackToGame:
+        switchPage(Page::Game);
+        break;
+    case Button::ChangeAvatar:
+    case Button::UploadAvatar:
+    case Button::ResetAvatar:
+        pictures.change(win, id == Button::ResetAvatar);
         SetFocus(edit);
-    } else if (id == 26)
+        break;
+    case Button::NameField:
         SetFocus(edit);
-    else if (id == 20 || id == 18 || id == 19) {
-        if (id == 20 && MessageBoxW(win, L"Сбросить результат текущего круга и перемешать карточки?",
-                                    L"Новый круг", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+        break;
+    case Button::Restart:
+    case Button::Review:
+    case Button::NewRound:
+        if (id == Button::Restart &&
+            MessageBoxW(win, L"Сбросить результат текущего круга и перемешать карточки?", L"Новый круг",
+                        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
             return;
-        game.start(rng, id == 18);
+        game.start(rng, id == Button::Review);
         back = false;
-        switchPage(0);
-    } else if (id == 3)
+        switchPage(Page::Game);
+        break;
+    case Button::Flip:
         back = !back;
-    else if (id >= 10 && id <= 14 && !game.choice && !game.done()) {
-        game.pick(years[id - 10]);
-        back = true;
-    } else if (id == 17 && game.choice) {
-        game.advance();
-        back = false;
+        break;
+    case Button::Next:
+        if (game.choice) {
+            game.advance();
+            back = false;
+        }
+        break;
+    default:
+        if (const int year = answerYear(id); year && !game.choice && !game.done()) {
+            game.pick(year);
+            back = true;
+        }
+        break;
     }
     store.save(state);
     InvalidateRect(win, nullptr, FALSE);
 }
-int Application::hit(LPARAM l) {
-    for (int i = 1; i < 64; i++)
-        if (zones[i].Contains(short(LOWORD(l)) / scale, short(HIWORD(l)) / scale))
-            return i;
-    return 0;
+
+Button Application::hit(LPARAM position) {
+    const float x = short(LOWORD(position)) / scale;
+    const float y = short(HIWORD(position)) / scale;
+    for (std::size_t i = 0; i < zones.size(); ++i)
+        if (zones[i].Contains(x, y))
+            return static_cast<Button>(i);
+    return Button::None;
 }
+
 LRESULT Application::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CTLCOLOREDIT:
@@ -94,19 +121,19 @@ LRESULT Application::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             POINT pt;
             GetCursorPos(&pt);
             ScreenToClient(h, &pt);
-            if (zones[2].Contains(pt.x / scale, pt.y / scale))
+            if (bounds(Button::Settings).Contains(pt.x / scale, pt.y / scale))
                 return MA_ACTIVATEANDEAT;
         }
         break;
     case WM_LBUTTONDOWN:
         pressed = hover = hit(lp);
-        if (pressed == 21)
+        if (pressed == Button::Save)
             RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
         GetCursorPos(&origin);
-        if (pressed) {
+        if (pressed != Button::None) {
             SetCapture(h);
             if (GetCapture() != h) {
-                pressed = 0;
+                pressed = Button::None;
                 diag::system(L"Захват мыши при нажатии");
             }
         }
@@ -114,34 +141,34 @@ LRESULT Application::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEMOVE: {
         POINT now;
         GetCursorPos(&now);
-        if (pressed == 3 && !game.choice && (abs(now.x - origin.x) + abs(now.y - origin.y) > 7))
+        if (pressed == Button::Flip && !game.choice && (abs(now.x - origin.x) + abs(now.y - origin.y) > 7))
             drag = true;
-        int id = hit(lp);
+        auto id = hit(lp);
         if (hover != id || drag) {
             hover = id;
             InvalidateRect(h, nullptr, FALSE);
         }
-        SetCursor(LoadCursorW(nullptr, drag          ? IDC_SIZEALL
-                                       : hover == 26 ? IDC_IBEAM
-                                       : hover       ? IDC_HAND
-                                                     : IDC_ARROW));
+        SetCursor(LoadCursorW(nullptr, drag                         ? IDC_SIZEALL
+                                       : hover == Button::NameField ? IDC_IBEAM
+                                       : hover != Button::None      ? IDC_HAND
+                                                                    : IDC_ARROW));
         TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, h, 0};
         TrackMouseEvent(&track);
         return 0;
     }
     case WM_MOUSELEAVE:
-        hover = 0;
+        hover = Button::None;
         InvalidateRect(h, nullptr, FALSE);
         return 0;
     case WM_CAPTURECHANGED:
-        pressed = 0;
+        pressed = Button::None;
         drag = false;
         InvalidateRect(h, nullptr, FALSE);
         return 0;
     case WM_LBUTTONUP: {
-        int id = hit(lp);
-        bool trigger = drag ? id >= 10 && id <= 14 : id && id == pressed;
-        pressed = 0;
+        auto id = hit(lp);
+        bool trigger = drag ? answerYear(id) != 0 : id != Button::None && id == pressed;
+        pressed = Button::None;
         drag = false;
         ReleaseCapture();
         if (trigger)
@@ -151,16 +178,16 @@ LRESULT Application::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN:
         if (lp & (1L << 30))
             return 0;
-        if (page) {
+        if (page == Page::Profile) {
             if (wp == VK_ESCAPE || wp == VK_RETURN)
-                act(21);
+                act(Button::Save);
         } else if (!game.done()) {
             if (wp == VK_SPACE)
-                act(3);
+                act(Button::Flip);
             if (wp == VK_RETURN && game.choice)
-                act(17);
+                act(Button::Next);
             if (wp >= '1' && wp <= '5')
-                act(10 + int(wp - '1'));
+                act(answerButtons[wp - '1']);
         }
         return 0;
     case WM_CLOSE:

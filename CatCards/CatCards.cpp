@@ -69,7 +69,7 @@ int Application::run(HINSTANCE inst, int show) {
     while ((result = GetMessageW(&m, nullptr, 0, 0)) > 0) {
         if (edit && m.hwnd == edit && m.message == WM_KEYDOWN &&
             (m.wParam == VK_RETURN || m.wParam == VK_ESCAPE)) {
-            act(21);
+            act(Button::Save);
             continue;
         }
         TranslateMessage(&m);

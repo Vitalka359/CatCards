@@ -1,6 +1,6 @@
 #include "application.h"
 
-// Port of DB-ESKD's settings popup. All coordinates below are logical pixels.
+// All coordinates below are logical pixels.
 namespace {
 constexpr int minimum = 80, maximum = 250, step = 5;
 constexpr float width = 420, height = 302;
@@ -11,13 +11,14 @@ int scaleAt(float x) {
 RectF card(int i) { return {18.f + i * 132.f, 82, 124, 50}; }
 RectF track() { return {44, 193, 332, 32}; }
 RectF reset() { return {18, 241, 384, 42}; }
-int target(float x, float y) {
+constexpr std::array themeButtons{Setting::Base, Setting::Beige, Setting::Pink};
+Setting target(float x, float y) {
     for (int i = 0; i < 3; i++)
         if (card(i).Contains(x, y))
-            return i;
+            return themeButtons[i];
     if (track().Contains(x, y))
-        return 3;
-    return reset().Contains(x, y) ? 4 : -1;
+        return Setting::Scale;
+    return reset().Contains(x, y) ? Setting::Reset : Setting::None;
 }
 } // namespace
 int Application::current() {
@@ -56,7 +57,7 @@ void Application::paintSettings() {
         auto r = card(i);
         auto colors = swatches[i];
         bool selected = state.theme % 3 == i;
-        int border = selected || hot == i ? p.accent : p.line;
+        int border = selected || hot == themeButtons[i] ? p.accent : p.line;
         preview(r, 8, colors[0], colors[1], border, selected);
         preview({r.X + 9, r.Y + 15, 18, 18}, 9, colors[2], colors[3], border, selected);
         label(palettes[i].name, {r.X + 33, r.Y, 87, 50}, 15, palettes[i].ink, selected, false, true);
@@ -70,8 +71,8 @@ void Application::paintSettings() {
     box({54, 206, 312, 6}, 3, p.line);
     if (x > 54)
         box({54, 206, x - 54, 6}, 3, p.accent);
-    dot(x, 209, dragging || hot == 3 ? 8.f : 7.f, p.accent);
-    box(reset(), 8, hot == 4 ? p.tint : p.surface, hot == 4 ? p.accent : p.line);
+    dot(x, 209, dragging || hot == Setting::Scale ? 8.f : 7.f, p.accent);
+    box(reset(), 8, hot == Setting::Reset ? p.tint : p.surface, hot == Setting::Reset ? p.accent : p.line);
     label(L"Вернуть вид по умолчанию", reset(), 15, p.ink);
 }
 bool Application::positionSettings() {
@@ -87,7 +88,7 @@ bool Application::positionSettings() {
     }
     factor = std::min({current() / 100.f, (a.right - a.left - 16) / width, (a.bottom - a.top - 16) / height});
     int w = int(std::lround(width * factor)), h = int(std::lround(height * factor));
-    auto r = zones[2];
+    auto r = bounds(Button::Settings);
     POINT pt{LONG(r.GetRight() * scale), LONG(r.GetBottom() * scale)};
     if (!ClientToScreen(win, &pt)) {
         diag::system(L"Координаты настроек");
@@ -134,29 +135,31 @@ LRESULT Application::settingsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_LBUTTONDOWN:
     case WM_LBUTTONUP: {
         float x = short(LOWORD(lp)) / factor, y = short(HIWORD(lp)) / factor;
-        int item = target(x, y);
+        auto item = target(x, y);
         if (msg == WM_MOUSEMOVE) {
             TRACKMOUSEEVENT trackLeave{sizeof(trackLeave), TME_LEAVE, h, 0};
             TrackMouseEvent(&trackLeave);
-            SetCursor(LoadCursorW(nullptr, dragging || item == 3 ? IDC_SIZEWE
-                                           : item >= 0           ? IDC_HAND
-                                                                 : IDC_ARROW));
+            SetCursor(LoadCursorW(nullptr, dragging || item == Setting::Scale ? IDC_SIZEWE
+                                           : item != Setting::None            ? IDC_HAND
+                                                                              : IDC_ARROW));
             if (hot == item && !dragging)
                 return 0;
             hot = item;
         }
         if (msg == WM_LBUTTONDOWN) {
-            if (item >= 0 && item < 3) {
-                state.theme = state.theme == item ? item + 3 : item;
+            const auto theme = std::find(themeButtons.begin(), themeButtons.end(), item);
+            if (theme != themeButtons.end()) {
+                const int index = static_cast<int>(theme - themeButtons.begin());
+                state.theme = state.theme == index ? index + static_cast<int>(themeButtons.size()) : index;
                 applySettings();
                 return 0;
             }
-            if (item == 4) {
+            if (item == Setting::Reset) {
                 state.zoom = state.theme = 0;
                 applySettings();
                 return 0;
             }
-            if (item == 3) {
+            if (item == Setting::Scale) {
                 dragging = true;
                 SetCapture(h);
                 if (GetCapture() != h) {
@@ -186,7 +189,7 @@ LRESULT Application::settingsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_MOUSELEAVE:
-        hot = -1;
+        hot = Setting::None;
         InvalidateRect(h, nullptr, FALSE);
         return 0;
     case WM_KEYDOWN:
@@ -200,7 +203,7 @@ LRESULT Application::settingsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_NCDESTROY:
         popup = nullptr;
         dragging = false;
-        hot = -1;
+        hot = Setting::None;
         InvalidateRect(win, nullptr, FALSE);
         break;
     }

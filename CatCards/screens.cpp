@@ -49,9 +49,10 @@ void Application::play() {
         label(L"С первой попытки   " + to_wstring(game.correct()) + L" из " + to_wstring(N),
               {X, mid - 29, B, 40}, 21, p.sub);
         if (!game.review && game.correct() < N)
-            button(18, {W / 2 - 144, mid + 28, 288, 50},
+            button(Button::Review, {W / 2 - 144, mid + 28, 288, 50},
                    L"Разобрать ошибки  ·  " + to_wstring(N - game.correct()), true);
-        button(19, {W / 2 - 144, mid + 91, 288, 50}, L"Новый круг", game.review || game.correct() == N);
+        button(Button::NewRound, {W / 2 - 144, mid + 91, 288, 50}, L"Новый круг",
+               game.review || game.correct() == N);
         return;
     }
     auto c = game.current();
@@ -65,8 +66,8 @@ void Application::play() {
     RectF r(X, top, B, h);
     box({X + 14, top + 10, B - 28, h}, 23, p.line);
     box({X + 7, top + 5, B - 14, h}, 23, p.tint, p.line);
-    zones[3] = r;
-    box(r, 24, p.surface, hover == 3 || drag ? p.accent : p.line);
+    bounds(Button::Flip) = r;
+    box(r, 24, p.surface, hover == Button::Flip || drag ? p.accent : p.line);
     if (!back) {
         label(L"В каком стандарте появилось?", {X + 16, top + 22, B - 32, 32}, 18, p.sub);
         label(c.term, {X + 24, top + 55, B - 48, h - 113}, 46, p.ink, true, S(c.term).find(L"::") != S::npos);
@@ -88,10 +89,10 @@ void Application::play() {
               {X, y - 44, B, 40}, 15, p.sub);
     for (int i = 0; i < 5; i++) {
         int color = !game.choice ? -1 : years[i] == c.year ? p.good : years[i] == game.choice ? p.bad : -1;
-        button(10 + i, {X + (bw + 12) * i, y, bw, 57}, standard(years[i]), false, color, 21);
+        button(answerButtons[i], {X + (bw + 12) * i, y, bw, 57}, standard(years[i]), false, color, 21);
     }
     if (game.choice)
-        button(17, {W / 2 - 115, y + 67, 230, 38},
+        button(Button::Next, {W / 2 - 115, y + 67, 230, 38},
                game.pos + 1 == game.end && (!game.review || ok) ? L"Итоги   ·   Enter" : L"Дальше   ·   Enter",
                true);
     else
@@ -108,38 +109,37 @@ void Application::play() {
 void Application::panel() {
     float y = H / 2 - 183;
     box({X, y, B, 409}, 23, p.surface, p.line);
-    if (page == 1) {
-        drawAvatar(X + 71, y + 66, 40, 23);
-        label(L"Фамилия, имя, отчество", {X + 128, y + 17, B - 318, 32}, 16, p.sub, true, false, true);
-        zones[26] = {X + 128, y + 54, B - 318, 50};
-        box(zones[26], 12, p.bg, GetFocus() == edit || hover == 26 ? p.accent : p.line);
-        button(24, {X + B - 176, y + 20, 143, 39}, L"Загрузить", false, -1, 15);
-        if (pictures.custom)
-            button(25, {X + B - 176, y + 67, 143, 39}, L"Вернуть кота", false, -1, 14);
-        else
-            label(L"PNG или SVG", {X + B - 176, y + 67, 143, 39}, 14, p.sub);
-        label(L"Верно с первой попытки", {X + 31, y + 126, B - 230, 36}, 21, p.ink, true, false, true);
-        label(to_wstring(game.correct()) + L" из " + to_wstring(N), {X + B - 177, y + 125, 149, 38}, 24,
-              p.accent, true);
-        bar(X + 34, y + 175, B - 68, game.correct(), N);
-        label(L"Отвечено   " + to_wstring(game.answered()) + L"     ·     Ошибок   " +
-                  to_wstring(game.answered() - game.correct()),
-              {X + 31, y + 196, B - 62, 28}, 16, p.sub, false, false, true);
-        float w = (B - 68) / 5;
-        for (int i = 0; i < 5; i++) {
-            float x = X + 34 + w * i;
-            int n = 0;
-            for (auto c : deck)
-                if (c.year == years[i])
-                    ++n;
-            box({x + 2, y + 242, w - 4, 74}, 12, p.bg);
-            label(standard(years[i]), {x, y + 250, w, 27}, 15, p.sub, true);
-            label(to_wstring(game.correct(years[i])) + L" / " + to_wstring(n), {x, y + 278, w, 30}, 19, p.ink,
-                  true);
-        }
-        button(20, {X + 34, y + 339, 194, 45}, L"Начать заново");
-        button(21, {X + B - 226, y + 339, 192, 45}, L"Сохранить", true);
+    drawAvatar(X + 71, y + 66, 40, Button::ChangeAvatar);
+    label(L"Фамилия, имя, отчество", {X + 128, y + 17, B - 318, 32}, 16, p.sub, true, false, true);
+    bounds(Button::NameField) = {X + 128, y + 54, B - 318, 50};
+    box(bounds(Button::NameField), 12, p.bg,
+        GetFocus() == edit || hover == Button::NameField ? p.accent : p.line);
+    button(Button::UploadAvatar, {X + B - 176, y + 20, 143, 39}, L"Загрузить", false, -1, 15);
+    if (pictures.custom)
+        button(Button::ResetAvatar, {X + B - 176, y + 67, 143, 39}, L"Вернуть кота", false, -1, 14);
+    else
+        label(L"PNG или SVG", {X + B - 176, y + 67, 143, 39}, 14, p.sub);
+    label(L"Верно с первой попытки", {X + 31, y + 126, B - 230, 36}, 21, p.ink, true, false, true);
+    label(to_wstring(game.correct()) + L" из " + to_wstring(N), {X + B - 177, y + 125, 149, 38}, 24, p.accent,
+          true);
+    bar(X + 34, y + 175, B - 68, game.correct(), N);
+    label(L"Отвечено   " + to_wstring(game.answered()) + L"     ·     Ошибок   " +
+              to_wstring(game.answered() - game.correct()),
+          {X + 31, y + 196, B - 62, 28}, 16, p.sub, false, false, true);
+    float w = (B - 68) / 5;
+    for (int i = 0; i < 5; i++) {
+        float x = X + 34 + w * i;
+        int n = 0;
+        for (auto c : deck)
+            if (c.year == years[i])
+                ++n;
+        box({x + 2, y + 242, w - 4, 74}, 12, p.bg);
+        label(standard(years[i]), {x, y + 250, w, 27}, 15, p.sub, true);
+        label(to_wstring(game.correct(years[i])) + L" / " + to_wstring(n), {x, y + 278, w, 30}, 19, p.ink,
+              true);
     }
+    button(Button::Restart, {X + 34, y + 339, 194, 45}, L"Начать заново");
+    button(Button::Save, {X + B - 226, y + 339, 192, 45}, L"Сохранить", true);
 }
 void Application::draw() {
     for (auto &r : zones)
@@ -150,18 +150,19 @@ void Application::draw() {
     g->SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     g->ScaleTransform(scale, scale);
     float t = std::max(12.f, H / 2 - 343);
-    if (page)
+    if (page == Page::Profile)
         t = std::max(10.f, H / 2 - 248);
     cat(X + 23, t + 23, 46);
-    label(page == 1 ? L"Личный кабинет" : L"CatCards", {X + 66, t, B - 200, 46}, 24, p.ink, true, false, true);
-    if (page)
-        button(22, {X + B - 117, t, 117, 46}, L"К игре");
+    label(page == Page::Profile ? L"Личный кабинет" : L"CatCards", {X + 66, t, B - 200, 46}, 24, p.ink, true,
+          false, true);
+    if (page == Page::Profile)
+        button(Button::BackToGame, {X + B - 117, t, 117, 46}, L"К игре");
     else {
-        zones[2] = {X + B - 105, t, 46, 46};
+        bounds(Button::Settings) = {X + B - 105, t, 46, 46};
         gear(X + B - 82, t + 23);
-        drawAvatar(X + B - 24, t + 23, 23, 1);
+        drawAvatar(X + B - 24, t + 23, 23, Button::Profile);
     }
-    if (page)
+    if (page == Page::Profile)
         panel();
     else
         play();
@@ -185,7 +186,7 @@ bool Application::readName() {
     std::copy_n(text, 101, state.name);
     return true;
 }
-void Application::switchPage(int next) {
+void Application::switchPage(Page next) {
     if (edit) {
         if (!readName())
             return;
@@ -200,11 +201,11 @@ void Application::switchPage(int next) {
         editFont = nullptr;
     }
     page = next;
-    if (page == 1) {
+    if (page == Page::Profile) {
         edit = CreateWindowExW(0, L"EDIT", state.name, WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 0, 0, win,
                                nullptr, GetModuleHandleW(nullptr), nullptr);
         if (!edit) {
-            page = 0;
+            page = Page::Game;
             diag::system(L"Создание поля имени");
             return;
         }
@@ -212,6 +213,6 @@ void Application::switchPage(int next) {
         SetFocus(edit);
     } else
         SetFocus(win);
-    hover = 0;
+    hover = Button::None;
     layout();
 }

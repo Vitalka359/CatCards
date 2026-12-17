@@ -44,14 +44,14 @@ void Application::label(S s, RectF r, float size, int color, bool bold, bool mon
         break;
     }
 }
-void Application::button(int id, RectF r, S s, bool active, int status, float fs) {
-    assert(id > 0 && id < 64 && zones[id].Width == 0 && "Duplicate button hit region");
-    zones[id] = r;
+void Application::button(Button id, RectF r, S s, bool active, int status, float fs) {
+    assert(id != Button::None && id < Button::Count && bounds(id).Width == 0 && "Duplicate button hit region");
+    bounds(id) = r;
     bool hot = hover == id || pressed == id;
     int bg = active ? p.accent : hot ? p.tint : p.surface;
     int ink = active ? (state.theme >= 3 ? p.bg : 0xffffff) : hot ? p.accent : p.ink;
     int border = status >= 0 ? status : hot || active ? p.accent : p.line;
-    if (id == 21) {
+    if (id == Button::Save) {
         if (hover == id) {
             auto dim = [](int channel) { return (channel & 255) * 84 / 100; };
             bg = (dim(bg >> 16) << 16) | (dim(bg >> 8) << 8) | dim(bg);
@@ -97,8 +97,8 @@ Rect centered(float x, float y, float side) {
 void Application::cat(float x, float y, float side) {
     pictures.render(*g, centered(x, y, side), logoTint(), false);
 }
-void Application::drawAvatar(float cx, float cy, float radius, int id) {
-    zones[id] = {cx - radius, cy - radius, radius * 2, radius * 2};
+void Application::drawAvatar(float cx, float cy, float radius, Button id) {
+    bounds(id) = {cx - radius, cy - radius, radius * 2, radius * 2};
     bool hot = hover == id || pressed == id;
     auto old = g->Save();
     float inner = radius - 2;
@@ -112,9 +112,8 @@ void Application::drawAvatar(float cx, float cy, float radius, int id) {
     Pen rim(col(p.accent), hot ? 3.f : 2.35f);
     g->DrawEllipse(&rim, cx - radius + 1.5f, cy - radius + 1.5f, 2 * radius - 3, 2 * radius - 3);
 }
-// DB-ESKD DrawGearGlyph: six circular cutouts and the central hole.
 void Application::gear(float x, float y) {
-    bool active = hover == 2 || pressed == 2;
+    bool active = hover == Button::Settings || pressed == Button::Settings;
     const int background = p.bg;
     const float radius = 42.f * 0.33f;
     dot(x, y, radius, active ? p.accent : p.sub);

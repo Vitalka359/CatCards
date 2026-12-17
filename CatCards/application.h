@@ -21,6 +21,7 @@ using std::min;
 #include "storage.h"
 #include "avatar.h"
 #include <string>
+#include <array>
 using namespace Gdiplus;
 using S = std::wstring;
 using std::to_wstring;
@@ -35,6 +36,31 @@ inline constexpr Palette palettes[] = {
     {L"Базовая", 0x121523, 0x20263B, 0xF3F5FF, 0xB0BAD7, 0xACADFF, 0x343962, 0x39425D, 0x67DFBD, 0xFF93A4},
     {L"Бежевая", 0x231E1B, 0x352D28, 0xFFF4E6, 0xD2BCA8, 0xFFC089, 0x573D2D, 0x55473C, 0x83DFBA, 0xFF928B},
     {L"Розовая", 0x241925, 0x392639, 0xFFF2FC, 0xDDBCD4, 0xFFACDC, 0x5C3450, 0x563A51, 0x71E4BD, 0xFF9898}};
+
+enum class Button {
+    None,
+    Profile,
+    Settings,
+    Flip,
+    Cpp98,
+    Cpp11,
+    Cpp14,
+    Cpp17,
+    Cpp20,
+    Next,
+    Review,
+    NewRound,
+    Restart,
+    Save,
+    BackToGame,
+    ChangeAvatar,
+    UploadAvatar,
+    ResetAvatar,
+    NameField,
+    Count
+};
+enum class Page { Game, Profile };
+enum class Setting { None, Base, Beige, Pink, Scale, Reset };
 
 class Application {
   public:
@@ -52,13 +78,19 @@ class Application {
     Graphics *g{};
     Palette p{};
     float scale = 1, W = 0, H = 0, X = 0, B = 0;
-    int page = 0, hover = 0, pressed = 0;
+    Page page = Page::Game;
+    Button hover = Button::None, pressed = Button::None;
     bool back = false, drag = false;
     POINT origin{};
-    RectF zones[64]{};
+    inline static constexpr std::array answerButtons{Button::Cpp98, Button::Cpp11, Button::Cpp14, Button::Cpp17,
+                                                     Button::Cpp20};
+    std::array<RectF, static_cast<std::size_t>(Button::Count)> zones{};
+    RectF &bounds(Button id) { return zones[static_cast<std::size_t>(id)]; }
+    static int answerYear(Button id);
     float factor = 1;
     bool dragging = false;
-    int hot = -1, pending = 100;
+    Setting hot = Setting::None;
+    int pending = 100;
     struct IconCache {
         HICON handles[6][257]{};
         ~IconCache() {
@@ -72,10 +104,10 @@ class Application {
     static LRESULT CALLBACK dispatch(HWND, UINT, WPARAM, LPARAM);
     LRESULT proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT settingsProc(HWND, UINT, WPARAM, LPARAM);
-    void act(int);
-    int hit(LPARAM);
+    void act(Button);
+    Button hit(LPARAM);
     bool readName();
-    void switchPage(int);
+    void switchPage(Page);
     void layout();
     void drawFrame(HWND, bool);
     void draw();
@@ -89,11 +121,11 @@ class Application {
     void windowIcons(HWND);
     void cat(float, float, float);
     void gear(float, float);
-    void drawAvatar(float, float, float, int);
+    void drawAvatar(float, float, float, Button);
     void box(RectF, float, int, int = -1);
     void dot(float, float, float, int);
     void label(S, RectF, float, int, bool = false, bool = false, bool = false, bool = false);
-    void button(int, RectF, S, bool = false, int = -1, float = 16);
+    void button(Button, RectF, S, bool = false, int = -1, float = 16);
     int current();
     void preview(RectF, float, int, int, int, bool);
     void paintSettings();
