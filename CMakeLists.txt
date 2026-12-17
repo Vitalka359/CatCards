@@ -9,6 +9,7 @@ if(WIN32)
   add_executable(CatCards WIN32
     CatCards/CatCards.rc
     CatCards/CatCards.cpp
+    CatCards/avatar_storage.cpp
     CatCards/diagnostics.cpp
     CatCards/drawing.cpp
     CatCards/screens.cpp
@@ -18,7 +19,7 @@ if(WIN32)
     CatCards/window.cpp
   )
   target_include_directories(CatCards PRIVATE CatCards)
-  target_link_libraries(CatCards PRIVATE gdiplus d3d11 ole32 comdlg32 gdi32 user32 advapi32)
+  target_link_libraries(CatCards PRIVATE gdiplus d3d11 ole32 comdlg32 gdi32 user32 advapi32 shell32 uuid)
   set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT CatCards)
 endif()
 include(CTest)

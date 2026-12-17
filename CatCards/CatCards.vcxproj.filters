@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="CatCards.cpp"><Filter>Исходные файлы</Filter></ClCompile>
+    <ClCompile Include="avatar_storage.cpp"><Filter>Исходные файлы</Filter></ClCompile>
     <ClCompile Include="diagnostics.cpp"><Filter>Исходные файлы</Filter></ClCompile>
     <ClCompile Include="drawing.cpp"><Filter>Исходные файлы</Filter></ClCompile>
     <ClCompile Include="screens.cpp"><Filter>Исходные файлы</Filter></ClCompile>
@@ -23,6 +24,7 @@
     <ClInclude Include="diagnostics.h"><Filter>Заголовочные файлы</Filter></ClInclude>
     <ClInclude Include="game.h"><Filter>Заголовочные файлы</Filter></ClInclude>
     <ClInclude Include="deck.h"><Filter>Заголовочные файлы</Filter></ClInclude>
+    <ClInclude Include="avatar_storage.h" />
     <ClInclude Include="avatar.h" />
     <ClInclude Include="profile_avatar_svg.h" />
     <Image Include="menu_cat.png" />

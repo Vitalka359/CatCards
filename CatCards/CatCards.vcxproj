@@ -54,11 +54,12 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>gdiplus.lib;d3d11.lib;ole32.lib;comdlg32.lib;gdi32.lib;user32.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>gdiplus.lib;d3d11.lib;ole32.lib;comdlg32.lib;gdi32.lib;user32.lib;advapi32.lib;shell32.lib;uuid.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="CatCards.cpp" />
+    <ClCompile Include="avatar_storage.cpp" />
     <ClCompile Include="diagnostics.cpp" />
     <ClCompile Include="drawing.cpp" />
     <ClCompile Include="screens.cpp" />
@@ -72,6 +73,7 @@
     <ClInclude Include="diagnostics.h" />
     <ClInclude Include="game.h" />
     <ClInclude Include="deck.h" />
+    <ClInclude Include="avatar_storage.h" />
     <ClInclude Include="avatar.h" />
     <ClInclude Include="profile_avatar_svg.h" />
     <Image Include="menu_cat.png" />

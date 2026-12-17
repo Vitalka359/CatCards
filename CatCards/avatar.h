@@ -1,39 +1,19 @@
 #pragma once
+#include "avatar_storage.h"
 #include "profile_avatar_svg.h"
 #include <commdlg.h>
 #include <memory>
 #include <string>
 
 namespace avatar {
-constexpr int side = 256;
-constexpr wchar_t key[] = L"Software\\Vitalka359\\CatCards";
-struct Picture {
-    DWORD themed = 0;
-    BYTE pixels[side * side * 4]{};
-};
 struct Assets {
     Microsoft::WRL::ComPtr<IStream> stream;
     std::unique_ptr<Gdiplus::Bitmap> logo;
     std::unique_ptr<Picture> custom;
 
     void load() {
-        HMODULE module = GetModuleHandleW(nullptr);
-        loadLogo(module);
-        auto saved = std::make_unique<Picture>();
-        DWORD size = sizeof(Picture);
-        auto status =
-            RegGetValueW(HKEY_CURRENT_USER, key, L"Avatar1", RRF_RT_REG_BINARY, nullptr, saved.get(), &size);
-        if (status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND)
-            return;
-        if (status) {
-            diag::system(L"Чтение аватара. Используется стандартное изображение.", status);
-            return;
-        }
-        if (size != sizeof(Picture) || saved->themed > 1) {
-            diag::report(L"Повреждена запись аватара. Используется стандартное изображение.");
-            return;
-        }
-        custom = std::move(saved);
+        loadLogo(GetModuleHandleW(nullptr));
+        custom = loadPicture();
     }
     void loadLogo(HMODULE module) {
         auto resource = FindResourceW(module, MAKEINTRESOURCEW(102), RT_RCDATA);
@@ -62,14 +42,8 @@ struct Assets {
         }
     }
     void save(std::unique_ptr<Picture> next) {
-        LONG status =
-            next ? RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Avatar1", REG_BINARY, next.get(), sizeof(Picture))
-                 : RegDeleteKeyValueW(HKEY_CURRENT_USER, key, L"Avatar1");
-        if (status && (next || status != ERROR_FILE_NOT_FOUND)) {
-            diag::system(next ? L"Сохранение аватара" : L"Сброс аватара", status);
-            return;
-        }
-        custom = std::move(next);
+        if (savePicture(next.get()))
+            custom = std::move(next);
     }
     void render(Gdiplus::Graphics &canvas, const Gdiplus::Rect &dest, COLORREF tint, bool profile) const {
         auto old = canvas.Save();
