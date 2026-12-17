@@ -59,6 +59,17 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="CatCards.cpp" />
+    <ClCompile Include="diagnostics.cpp" />
+    <ClCompile Include="drawing.cpp" />
+    <ClCompile Include="screens.cpp" />
+    <ClCompile Include="session.cpp" />
+    <ClCompile Include="settings.cpp" />
+    <ClCompile Include="storage.cpp" />
+    <ClCompile Include="window.cpp" />
+    <ClInclude Include="application.h" />
+    <ClInclude Include="session.h" />
+    <ClInclude Include="storage.h" />
+    <ClInclude Include="diagnostics.h" />
     <ClInclude Include="game.h" />
     <ClInclude Include="deck.h" />
     <ClInclude Include="avatar.h" />

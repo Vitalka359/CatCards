@@ -1,0 +1,227 @@
+#include "application.h"
+
+// Port of DB-ESKD's settings popup. All coordinates below are logical pixels.
+namespace {
+constexpr int minimum = 80, maximum = 250, step = 5;
+constexpr float width = 420, height = 302;
+int scaleAt(float x) {
+    float ratio = std::clamp((x - 54) / 312.f, 0.f, 1.f);
+    return minimum + step * int(std::lround(ratio * ((maximum - minimum) / step)));
+}
+RectF card(int i) { return {18.f + i * 132.f, 82, 124, 50}; }
+RectF track() { return {44, 193, 332, 32}; }
+RectF reset() { return {18, 241, 384, 42}; }
+int target(float x, float y) {
+    for (int i = 0; i < 3; i++)
+        if (card(i).Contains(x, y))
+            return i;
+    if (track().Contains(x, y))
+        return 3;
+    return reset().Contains(x, y) ? 4 : -1;
+}
+} // namespace
+int Application::current() {
+    return state.zoom ? state.zoom : std::clamp(MulDiv(GetDpiForWindow(win), 100, 96), minimum, maximum);
+}
+void Application::preview(RectF r, float radius, int light, int dark, int border, bool selected) {
+    float x = r.X + 1, y = r.Y + 1, w = r.Width - 2, h = r.Height - 2, d = std::min(radius * 2, h);
+    GraphicsPath shape;
+    shape.AddArc(x, y, d, d, 180, 90);
+    shape.AddArc(x + w - d, y, d, d, 270, 90);
+    shape.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+    shape.AddArc(x, y + h - d, d, d, 90, 90);
+    shape.CloseFigure();
+    auto old = g->Save();
+    g->SetClip(&shape);
+    SolidBrush base(col(light)), second(col(dark));
+    g->FillPath(&base, &shape);
+    PointF triangle[] = {{x + w, y}, {x + w, y + h}, {x, y + h}};
+    g->FillPolygon(&second, triangle, 3);
+    g->Restore(old);
+    Pen rim(col(border), selected ? 2.f : 1.f);
+    g->DrawPath(&rim, &shape);
+}
+void Application::paintSettings() {
+    g->Clear(col(p.bg));
+    g->ScaleTransform(factor, factor);
+    g->SetSmoothingMode(SmoothingModeAntiAlias);
+    g->SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    box({1, 1, width - 2, height - 2}, 12, p.bg, p.line);
+    label(L"Настройки", {20, 14, 380, 32}, 21, p.ink, true, false, true);
+    label(L"Тема", {20, 55, 380, 24}, 15, p.sub, false, false, true);
+    constexpr int swatches[][4] = {{0xF4F2FD, 0xA995E1, 0x8A76FA, 0x5C43D6},
+                                   {0xF1E9E3, 0xBEA18E, 0xCEAD96, 0x9C7A62},
+                                   {0xFFE7F0, 0xE88BB4, 0xFF3D95, 0xE20868}};
+    for (int i = 0; i < 3; i++) {
+        auto r = card(i);
+        auto colors = swatches[i];
+        bool selected = state.theme % 3 == i;
+        int border = selected || hot == i ? p.accent : p.line;
+        preview(r, 8, colors[0], colors[1], border, selected);
+        preview({r.X + 9, r.Y + 15, 18, 18}, 9, colors[2], colors[3], border, selected);
+        label(palettes[i].name, {r.X + 33, r.Y, 87, 50}, 15, palettes[i].ink, selected, false, true);
+    }
+    label(state.zoom || dragging ? L"Масштаб интерфейса · вручную" : L"Масштаб интерфейса · системный",
+          {20, 153, 310, 27}, 15, p.sub, false, false, true);
+    label(to_wstring(pending) + L"%", {340, 153, 64, 27}, 16, p.ink, true);
+    label(L"A", {18, 190, 32, 36}, 15, p.sub);
+    label(L"A", {369, 184, 36, 44}, 23, p.sub, true);
+    float x = 54 + 312.f * (pending - minimum) / (maximum - minimum);
+    box({54, 206, 312, 6}, 3, p.line);
+    if (x > 54)
+        box({54, 206, x - 54, 6}, 3, p.accent);
+    dot(x, 209, dragging || hot == 3 ? 8.f : 7.f, p.accent);
+    box(reset(), 8, hot == 4 ? p.tint : p.surface, hot == 4 ? p.accent : p.line);
+    label(L"Вернуть вид по умолчанию", reset(), 15, p.ink);
+}
+bool Application::positionSettings() {
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(MonitorFromWindow(win, MONITOR_DEFAULTTONEAREST), &mi)) {
+        diag::system(L"Положение монитора");
+        return false;
+    }
+    auto a = mi.rcWork;
+    if (a.right - a.left <= 16 || a.bottom - a.top <= 16) {
+        diag::report(L"Рабочая область недоступна для окна настроек.");
+        return false;
+    }
+    factor = std::min({current() / 100.f, (a.right - a.left - 16) / width, (a.bottom - a.top - 16) / height});
+    int w = int(std::lround(width * factor)), h = int(std::lround(height * factor));
+    auto r = zones[2];
+    POINT pt{LONG(r.GetRight() * scale), LONG(r.GetBottom() * scale)};
+    if (!ClientToScreen(win, &pt)) {
+        diag::system(L"Координаты настроек");
+        return false;
+    }
+    int x = std::clamp<int>(pt.x - w, a.left + 8, a.right - w - 8);
+    int y = pt.y + int(6 * factor);
+    if (y + h > a.bottom - 8)
+        y = pt.y - int(r.Height * scale + 6 * factor) - h;
+    y = std::clamp<int>(y, a.top + 8, a.bottom - h - 8);
+    if (!SetWindowPos(popup, HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
+        diag::system(L"Размещение настроек");
+        return false;
+    }
+    int d = int(24 * factor);
+    HRGN region = CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d);
+    if (!region || !SetWindowRgn(popup, region, TRUE)) {
+        diag::system(L"Скругление окна настроек");
+        if (region)
+            DeleteObject(region);
+    }
+    return true;
+}
+void Application::applySettings() {
+    windowIcons(win);
+    pending = current();
+    store.save(state);
+    layout();
+    RedrawWindow(win, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+    if (!positionSettings()) {
+        DestroyWindow(popup);
+        return;
+    }
+    InvalidateRect(popup, nullptr, FALSE);
+}
+LRESULT Application::settingsProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+        drawFrame(h, true);
+        return 0;
+    case WM_MOUSEMOVE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP: {
+        float x = short(LOWORD(lp)) / factor, y = short(HIWORD(lp)) / factor;
+        int item = target(x, y);
+        if (msg == WM_MOUSEMOVE) {
+            TRACKMOUSEEVENT trackLeave{sizeof(trackLeave), TME_LEAVE, h, 0};
+            TrackMouseEvent(&trackLeave);
+            SetCursor(LoadCursorW(nullptr, dragging || item == 3 ? IDC_SIZEWE
+                                           : item >= 0           ? IDC_HAND
+                                                                 : IDC_ARROW));
+            if (hot == item && !dragging)
+                return 0;
+            hot = item;
+        }
+        if (msg == WM_LBUTTONDOWN) {
+            if (item >= 0 && item < 3) {
+                state.theme = state.theme == item ? item + 3 : item;
+                applySettings();
+                return 0;
+            }
+            if (item == 4) {
+                state.zoom = state.theme = 0;
+                applySettings();
+                return 0;
+            }
+            if (item == 3) {
+                dragging = true;
+                SetCapture(h);
+                if (GetCapture() != h) {
+                    dragging = false;
+                    diag::system(L"Захват мыши для ползунка");
+                    return 0;
+                }
+            }
+        }
+        if (dragging) {
+            pending = scaleAt(x);
+            if (msg == WM_LBUTTONUP) {
+                dragging = false;
+                ReleaseCapture();
+                state.zoom = pending;
+                applySettings();
+            }
+        }
+        InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        if (dragging) {
+            dragging = false;
+            pending = current();
+            InvalidateRect(h, nullptr, FALSE);
+        }
+        return 0;
+    case WM_MOUSELEAVE:
+        hot = -1;
+        InvalidateRect(h, nullptr, FALSE);
+        return 0;
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE)
+            DestroyWindow(h);
+        return 0;
+    case WM_ACTIVATE:
+        if (LOWORD(wp) == WA_INACTIVE && popup == h)
+            DestroyWindow(h);
+        return 0;
+    case WM_NCDESTROY:
+        popup = nullptr;
+        dragging = false;
+        hot = -1;
+        InvalidateRect(win, nullptr, FALSE);
+        break;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+void Application::showSettings() {
+    if (popup) {
+        DestroyWindow(popup);
+        return;
+    }
+    pending = current();
+    popup = CreateWindowExW(WS_EX_TOOLWINDOW, L"CatCardsSettings", L"Настройки", WS_POPUP, 0, 0, 0, 0, win,
+                            nullptr, GetModuleHandleW(nullptr), this);
+    if (!popup) {
+        diag::system(L"Открытие окна настроек");
+        return;
+    }
+    if (!positionSettings()) {
+        DestroyWindow(popup);
+        return;
+    }
+    ShowWindow(popup, SW_SHOW);
+    SetFocus(popup);
+}
