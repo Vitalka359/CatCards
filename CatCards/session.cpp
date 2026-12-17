@@ -31,12 +31,12 @@ U32 deckId() {
     return hash;
 }
 Read reject(const wchar_t *reason, Result status = Result::corrupt) { return {status, {}, reason}; }
-Read finish(Snapshot &snapshot, const Bytes &bytes, size_t offset, bool old) {
+Read finish(Snapshot &snapshot, const Bytes &bytes, size_t offset) {
     bool ended = false;
     for (auto &unit : snapshot.state.name) {
         unsigned c = bytes[offset] | (unsigned(bytes[offset + 1]) << 8);
         offset += 2;
-        if (ended && c && !old)
+        if (ended && c)
             return reject(L"Лишние данные после имени.");
         unit = ended ? 0 : wchar_t(c);
         if (!c)
@@ -135,32 +135,7 @@ Read decode(const Bytes &b) {
         if (i >= g.end && g.order[i])
             return reject(L"Лишние индексы после конца очереди.");
     }
-    return finish(out, b, 32 + 2 * Game::cardCount, false);
-}
-Read decodeSession1(const Bytes &b) {
-    // Session1: original Windows x64 layout, 100 cards, 2-byte UTF-16 units.
-    if (Game::cardCount != 100)
-        return reject(L"Колода Session1 несовместима.", Result::incompatible);
-    if (b.size() != 1032)
-        return reject(L"Неизвестный размер Session1.");
-    if (word(b, 0) != 1)
-        return reject(L"Неизвестная версия Session1.", Result::incompatible);
-    if (b[816] > 1)
-        return reject(L"Недопустимый флаг разбора Session1.");
-    Snapshot out;
-    auto &s = out.state;
-    auto &g = s.game;
-    for (int i = 0; i < Game::cardCount; i++) {
-        g.order[i] = int(word(b, 4 + 4 * i));
-        g.answer[i] = int(word(b, 404 + 4 * i));
-    }
-    g.pos = int(word(b, 804));
-    g.end = int(word(b, 808));
-    g.choice = int(word(b, 812));
-    g.review = b[816] != 0;
-    s.theme = int(word(b, 820));
-    s.zoom = int(word(b, 824));
-    return finish(out, b, 828, true);
+    return finish(out, b, 32 + 2 * Game::cardCount);
 }
 Selection select(const Read &a, const Read &b) {
     auto protectedSlot = [](Result r) { return r == Result::incompatible || r == Result::inaccessible; };

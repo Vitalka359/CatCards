@@ -5,7 +5,7 @@ namespace {
 using namespace session;
 constexpr wchar_t path[] = L"Software\\Vitalka359\\CatCards";
 constexpr const wchar_t *slots[] = {L"Session2A", L"Session2B"};
-Read readSlot(const wchar_t *name, Read (*decoder)(const Bytes &) = decode) {
+Read readSlot(const wchar_t *name) {
     Bytes bytes(2048);
     DWORD size = DWORD(bytes.size()), type{};
     LONG status =
@@ -21,7 +21,7 @@ Read readSlot(const wchar_t *name, Read (*decoder)(const Bytes &) = decode) {
     if (type != REG_BINARY)
         return {Result::corrupt, {}, L"Ожидалось двоичное значение реестра."};
     bytes.resize(size);
-    return decoder(bytes);
+    return decode(bytes);
 }
 } // namespace
 void SessionStore::load(State &target) {
@@ -45,29 +45,15 @@ void SessionStore::load(State &target) {
             previous = encode(found);
         else
             problem += L"Загружена исправная копия раунда. ";
-    } else {
-        auto old = readSlot(L"Session1", decodeSession1);
-        if (old.result == Result::valid) {
-            target = old.snapshot.state;
-            if (!problem.empty())
-                problem += L"Восстановлено сохранение предыдущей версии. ";
-        } else if (old.result != Result::missing) {
-            problem += std::wstring(L"Session1: ") + old.reason + L"\n";
-            if (old.result != Result::corrupt)
-                writable = false;
-        }
-        if (!problem.empty() && old.result != Result::valid) {
-            if (writable)
-                writable =
-                    MessageBoxW(
-                        nullptr,
-                        (problem +
-                         L"Начать новый раунд с автосохранением? «Нет» оставит старые записи без изменений.")
-                            .c_str(),
-                        L"CatCards — восстановление", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES;
-            if (writable)
-                problem.clear();
-        }
+    } else if (writable && !problem.empty()) {
+        writable =
+            MessageBoxW(
+                nullptr,
+                (problem + L"Начать новый раунд с автосохранением? «Нет» оставит старые записи без изменений.")
+                    .c_str(),
+                L"CatCards — восстановление", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES;
+        if (writable)
+            problem.clear();
     }
     if (!writable)
         problem += L"Автосохранение отключено до перезапуска, чтобы не перезаписать данные.";

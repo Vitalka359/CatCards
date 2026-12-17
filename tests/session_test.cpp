@@ -53,27 +53,6 @@ int main() {
     assert(select(first, corrupt).source == 0 && select(corrupt, second).source == 1);
     assert(!select(first, unknown).writable && !select(denied, second).writable);
     assert(select(corrupt, corrupt).source == -1 && select({}, {}).source == -1);
-    // Independently construct the historical Win64 Session1 image.
-    Bytes old(1032, 0);
-    setWord(old, 0, 1);
-    setWord(old, 808, Game::cardCount);
-    for (int i = 0; i < Game::cardCount; ++i)
-        setWord(old, 4 + 4 * i, i);
-    setWord(old, 820, 5);
-    setWord(old, 824, 125);
-    old[828] = 'A';
-    auto migrated = decodeSession1(old);
-    assert(migrated.result == Result::valid && migrated.snapshot.state.theme == 5);
-    assert(migrated.snapshot.state.name[0] == 'A' && migrated.snapshot.state.zoom == 125);
-    roundTrip(migrated.snapshot.state);
-    old[816] = 2;
-    assert(decodeSession1(old).result == Result::corrupt);
-    old[816] = 0;
-    old[828] = 0;
-    old[829] = 0xd8;
-    assert(decodeSession1(old).result == Result::corrupt);
-    old.pop_back();
-    assert(decodeSession1(old).result == Result::corrupt);
     auto invalid = s;
     invalid.zoom = 83;
     assert(validate(invalid));
