@@ -25,9 +25,9 @@ LRESULT CALLBACK Application::dispatch(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 int Application::run(HINSTANCE inst, int show) {
     pictures.load();
-    game.start(rng);
+    state.game.start(rng);
     store.load(state);
-    back = game.choice != 0;
+    showingBack = state.game.choice != 0;
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
     wc.hIcon = appIcon(32);
@@ -90,9 +90,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         GetLastError() != ERROR_ACCESS_DENIED)
         diag::system(L"Включение масштабирования по мониторам");
     ULONG_PTR token{};
-    GdiplusStartupInput input;
-    auto status = GdiplusStartup(&token, &input, nullptr);
-    if (status != Ok) {
+    Gdiplus::GdiplusStartupInput input;
+    auto status = Gdiplus::GdiplusStartup(&token, &input, nullptr);
+    if (status != Gdiplus::Ok) {
         diag::graphics(L"Не удалось запустить GDI+", status);
         return 1;
     }
@@ -110,6 +110,6 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     }
     if (SUCCEEDED(com))
         CoUninitialize();
-    GdiplusShutdown(token);
+    Gdiplus::GdiplusShutdown(token);
     return code;
 }

@@ -56,8 +56,8 @@ int main() {
     // Independently construct the historical Win64 Session1 image.
     Bytes old(1032, 0);
     setWord(old, 0, 1);
-    setWord(old, 808, N);
-    for (int i = 0; i < N; ++i)
+    setWord(old, 808, Game::cardCount);
+    for (int i = 0; i < Game::cardCount; ++i)
         setWord(old, 4 + 4 * i, i);
     setWord(old, 820, 5);
     setWord(old, 824, 125);
@@ -96,12 +96,12 @@ int main() {
     bad.pos = 2;
     assert(!bad.valid());
     bad = g;
-    bad.end = N - 1;
+    bad.end = Game::cardCount - 1;
     assert(!bad.valid());
     bad = g;
     bad.pos = std::numeric_limits<int>::min();
     assert(!bad.valid());
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < Game::cardCount; i++) {
         roundTrip(s);
         int y = g.current().year;
         g.pick(i % 2 ? y : y == 11 ? 14 : 11);

@@ -5,7 +5,6 @@
 #include <string>
 
 namespace avatar {
-using namespace Gdiplus;
 constexpr int side = 256;
 constexpr wchar_t key[] = L"Software\\Vitalka359\\CatCards";
 struct Picture {
@@ -14,7 +13,7 @@ struct Picture {
 };
 struct Assets {
     Microsoft::WRL::ComPtr<IStream> stream;
-    std::unique_ptr<Bitmap> logo;
+    std::unique_ptr<Gdiplus::Bitmap> logo;
     std::unique_ptr<Picture> custom;
 
     void load() {
@@ -55,9 +54,9 @@ struct Assets {
             diag::system(L"Чтение встроенного логотипа", hr);
             return;
         }
-        logo.reset(Bitmap::FromStream(stream.Get()));
-        auto status = logo ? logo->GetLastStatus() : OutOfMemory;
-        if (status != Ok) {
+        logo.reset(Gdiplus::Bitmap::FromStream(stream.Get()));
+        auto status = logo ? logo->GetLastStatus() : Gdiplus::OutOfMemory;
+        if (status != Gdiplus::Ok) {
             diag::graphics(L"Декодирование логотипа", status);
             logo.reset();
         }
@@ -72,16 +71,16 @@ struct Assets {
         }
         custom = std::move(next);
     }
-    void render(Graphics &canvas, const Rect &dest, COLORREF tint, bool profile) const {
+    void render(Gdiplus::Graphics &canvas, const Gdiplus::Rect &dest, COLORREF tint, bool profile) const {
         auto old = canvas.Save();
-        canvas.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-        canvas.SetPixelOffsetMode(PixelOffsetModeHalf);
+        canvas.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        canvas.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
         if (profile && custom) {
-            Bitmap image(side, side, side * 4, PixelFormat32bppARGB, custom->pixels);
+            Gdiplus::Bitmap image(side, side, side * 4, PixelFormat32bppARGB, custom->pixels);
             if (custom->themed)
                 profile_avatar_svg::DrawTinted(canvas, image, dest, tint);
             else
-                canvas.DrawImage(&image, dest, 0, 0, side, side, UnitPixel);
+                canvas.DrawImage(&image, dest, 0, 0, side, side, Gdiplus::UnitPixel);
         } else if (logo)
             profile_avatar_svg::DrawTinted(canvas, *logo, dest, tint);
         diag::graphics(L"Отрисовка аватара", canvas.GetLastStatus());
@@ -121,32 +120,32 @@ struct Assets {
             return;
         }
         {
-            Bitmap image(side, side, side * 4, PixelFormat32bppARGB, next->pixels);
+            Gdiplus::Bitmap image(side, side, side * 4, PixelFormat32bppARGB, next->pixels);
             if (svg) {
                 if (!profile_avatar_svg::Render(path, image))
                     return;
             } else {
-                Bitmap source(path);
+                Gdiplus::Bitmap source(path);
                 auto loaded = source.GetLastStatus();
-                if (loaded != Ok) {
+                if (loaded != Gdiplus::Ok) {
                     diag::graphics(L"Декодирование PNG", loaded);
                     return;
                 }
                 int w = source.GetWidth(), h = source.GetHeight();
                 GUID type{};
-                if (w <= 0 || h <= 0 || w > 8192 || h > 8192 || source.GetRawFormat(&type) != Ok ||
-                    !IsEqualGUID(type, ImageFormatPNG)) {
+                if (w <= 0 || h <= 0 || w > 8192 || h > 8192 || source.GetRawFormat(&type) != Gdiplus::Ok ||
+                    !IsEqualGUID(type, Gdiplus::ImageFormatPNG)) {
                     MessageBoxW(owner, L"Выбери корректный PNG размером до 8192 × 8192.", L"Аватар",
                                 MB_ICONWARNING);
                     return;
                 }
-                Graphics canvas(&image);
-                canvas.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-                canvas.SetPixelOffsetMode(PixelOffsetModeHalf);
+                Gdiplus::Graphics canvas(&image);
+                canvas.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+                canvas.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
                 int crop = std::min(w, h);
-                auto drawn = canvas.DrawImage(&source, Rect(0, 0, side, side), (w - crop) / 2, (h - crop) / 2,
-                                              crop, crop, UnitPixel);
-                if (drawn != Ok) {
+                auto drawn = canvas.DrawImage(&source, Gdiplus::Rect(0, 0, side, side), (w - crop) / 2,
+                                              (h - crop) / 2, crop, crop, Gdiplus::UnitPixel);
+                if (drawn != Gdiplus::Ok) {
                     diag::graphics(L"Масштабирование PNG", drawn);
                     return;
                 }

@@ -2,30 +2,31 @@
 #include "deck.h"
 #include <algorithm>
 #include <array>
-#include <numeric>
+#include <iterator>
 #include <random>
-constexpr int N = sizeof(deck) / sizeof(Card);
-constexpr int years[] = {98, 11, 14, 17, 20};
+
 struct Game {
-    std::array<int, N> order{};
-    std::array<int, N> answer{};
-    int pos = 0, end = N, choice = 0;
+    static constexpr int cardCount = static_cast<int>(std::size(deck));
+    static constexpr int standards[] = {98, 11, 14, 17, 20};
+
+    std::array<int, cardCount> order{};
+    std::array<int, cardCount> answer{};
+    int pos = 0, end = cardCount, choice = 0;
     bool review = false;
     int correct(int year = 0) const {
-        int n = 0;
-        for (int i = 0; i < N; i++)
+        int count = 0;
+        for (int i = 0; i < cardCount; i++)
             if ((!year || deck[i].year == year) && answer[i] == deck[i].year)
-                ++n;
-        return n;
+                ++count;
+        return count;
     }
-    int answered() const { return N - std::count(answer.begin(), answer.end(), 0); }
-    int left() const { return end - pos - (choice != 0); }
+    int answered() const { return cardCount - std::count(answer.begin(), answer.end(), 0); }
     void start(std::mt19937 &rng, bool retry = false) {
         if (!retry)
             answer.fill(0);
         review = retry;
         end = pos = choice = 0;
-        for (int i = 0; i < N; i++)
+        for (int i = 0; i < cardCount; i++)
             if (!retry || answer[i] != deck[i].year)
                 order[end++] = i;
         std::shuffle(order.begin(), order.begin() + end, rng);
@@ -33,14 +34,14 @@ struct Game {
     bool done() const { return pos == end; }
     const Card &current() const { return deck[order[pos]]; }
     static bool isStandard(int value) {
-        return std::find(std::begin(years), std::end(years), value) != std::end(years);
+        return std::find(std::begin(standards), std::end(standards), value) != std::end(standards);
     }
-    void pick(int y) {
-        if (done() || choice || !isStandard(y))
+    void pick(int year) {
+        if (done() || choice || !isStandard(year))
             return;
-        choice = y;
+        choice = year;
         if (!review)
-            answer[order[pos]] = y;
+            answer[order[pos]] = year;
     }
     void advance() {
         if (!choice)
@@ -53,19 +54,19 @@ struct Game {
     }
     // Only the active prefix of order is meaningful during review.
     const wchar_t *validationError() const {
-        if (end < 0 || end > N || pos < 0 || pos > end || (!review && end != N))
+        if (end < 0 || end > cardCount || pos < 0 || pos > end || (!review && end != cardCount))
             return L"Недопустимая длина очереди или позиция карточки.";
         if (choice && (done() || !isStandard(choice)))
             return L"Неверный ответ на текущей карточке.";
-        for (int y : answer)
-            if ((review || y != 0) && !isStandard(y))
+        for (int year : answer)
+            if ((review || year != 0) && !isStandard(year))
                 return L"Неизвестный стандарт или незавершённый основной раунд.";
-        if (review && end != N - correct())
+        if (review && end != cardCount - correct())
             return L"Размер очереди разбора не совпадает с числом ошибок.";
-        std::array<bool, N> seen{};
+        std::array<bool, cardCount> seen{};
         for (int i = 0; i < end; ++i) {
             const int id = order[i];
-            if (id < 0 || id >= N || seen[id])
+            if (id < 0 || id >= cardCount || seen[id])
                 return L"Повтор или неверный индекс карточки.";
             seen[id] = true;
             if (review) {

@@ -2,7 +2,7 @@
 
 int Application::answerYear(Button id) {
     const auto found = std::find(answerButtons.begin(), answerButtons.end(), id);
-    return found == answerButtons.end() ? 0 : years[found - answerButtons.begin()];
+    return found == answerButtons.end() ? 0 : Game::standards[found - answerButtons.begin()];
 }
 
 void Application::act(Button id) {
@@ -33,23 +33,23 @@ void Application::act(Button id) {
             MessageBoxW(win, L"Сбросить результат текущего круга и перемешать карточки?", L"Новый круг",
                         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
             return;
-        game.start(rng, id == Button::Review);
-        back = false;
+        state.game.start(rng, id == Button::Review);
+        showingBack = false;
         switchPage(Page::Game);
         break;
     case Button::Flip:
-        back = !back;
+        showingBack = !showingBack;
         break;
     case Button::Next:
-        if (game.choice) {
-            game.advance();
-            back = false;
+        if (state.game.choice) {
+            state.game.advance();
+            showingBack = false;
         }
         break;
     default:
-        if (const int year = answerYear(id); year && !game.choice && !game.done()) {
-            game.pick(year);
-            back = true;
+        if (const int year = answerYear(id); year && !state.game.choice && !state.game.done()) {
+            state.game.pick(year);
+            showingBack = true;
         }
         break;
     }
@@ -126,14 +126,14 @@ LRESULT Application::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         break;
     case WM_LBUTTONDOWN:
-        pressed = hover = hit(lp);
-        if (pressed == Button::Save)
+        pressedButton = hoveredButton = hit(lp);
+        if (pressedButton == Button::Save)
             RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
         GetCursorPos(&origin);
-        if (pressed != Button::None) {
+        if (pressedButton != Button::None) {
             SetCapture(h);
             if (GetCapture() != h) {
-                pressed = Button::None;
+                pressedButton = Button::None;
                 diag::system(L"Захват мыши при нажатии");
             }
         }
@@ -141,35 +141,36 @@ LRESULT Application::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEMOVE: {
         POINT now;
         GetCursorPos(&now);
-        if (pressed == Button::Flip && !game.choice && (abs(now.x - origin.x) + abs(now.y - origin.y) > 7))
-            drag = true;
+        if (pressedButton == Button::Flip && !state.game.choice &&
+            (abs(now.x - origin.x) + abs(now.y - origin.y) > 7))
+            draggingCard = true;
         auto id = hit(lp);
-        if (hover != id || drag) {
-            hover = id;
+        if (hoveredButton != id || draggingCard) {
+            hoveredButton = id;
             InvalidateRect(h, nullptr, FALSE);
         }
-        SetCursor(LoadCursorW(nullptr, drag                         ? IDC_SIZEALL
-                                       : hover == Button::NameField ? IDC_IBEAM
-                                       : hover != Button::None      ? IDC_HAND
-                                                                    : IDC_ARROW));
+        SetCursor(LoadCursorW(nullptr, draggingCard                         ? IDC_SIZEALL
+                                       : hoveredButton == Button::NameField ? IDC_IBEAM
+                                       : hoveredButton != Button::None      ? IDC_HAND
+                                                                            : IDC_ARROW));
         TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, h, 0};
         TrackMouseEvent(&track);
         return 0;
     }
     case WM_MOUSELEAVE:
-        hover = Button::None;
+        hoveredButton = Button::None;
         InvalidateRect(h, nullptr, FALSE);
         return 0;
     case WM_CAPTURECHANGED:
-        pressed = Button::None;
-        drag = false;
+        pressedButton = Button::None;
+        draggingCard = false;
         InvalidateRect(h, nullptr, FALSE);
         return 0;
     case WM_LBUTTONUP: {
         auto id = hit(lp);
-        bool trigger = drag ? answerYear(id) != 0 : id != Button::None && id == pressed;
-        pressed = Button::None;
-        drag = false;
+        bool trigger = draggingCard ? answerYear(id) != 0 : id != Button::None && id == pressedButton;
+        pressedButton = Button::None;
+        draggingCard = false;
         ReleaseCapture();
         if (trigger)
             act(id);
@@ -181,10 +182,10 @@ LRESULT Application::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (page == Page::Profile) {
             if (wp == VK_ESCAPE || wp == VK_RETURN)
                 act(Button::Save);
-        } else if (!game.done()) {
+        } else if (!state.game.done()) {
             if (wp == VK_SPACE)
                 act(Button::Flip);
-            if (wp == VK_RETURN && game.choice)
+            if (wp == VK_RETURN && state.game.choice)
                 act(Button::Next);
             if (wp >= '1' && wp <= '5')
                 act(answerButtons[wp - '1']);

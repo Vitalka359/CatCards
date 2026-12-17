@@ -22,9 +22,7 @@ using std::min;
 #include "avatar.h"
 #include <string>
 #include <array>
-using namespace Gdiplus;
-using S = std::wstring;
-using std::to_wstring;
+
 struct Palette {
     const wchar_t *name;
     int bg, surface, ink, sub, accent, tint, line, good, bad;
@@ -68,29 +66,29 @@ class Application {
 
   private:
     State state{};
-    Game &game = state.game;
     SessionStore store;
     std::mt19937 rng{GetTickCount()};
     avatar::Assets pictures;
     HWND win{}, edit{}, popup{};
     HBRUSH fieldBrush{};
     HFONT editFont{};
-    Graphics *g{};
-    Palette p{};
-    float scale = 1, W = 0, H = 0, X = 0, B = 0;
+    Gdiplus::Graphics *graphics{};
+    Palette palette{};
+    float scale = 1, clientWidth = 0, clientHeight = 0, contentLeft = 0, contentWidth = 0;
     Page page = Page::Game;
-    Button hover = Button::None, pressed = Button::None;
-    bool back = false, drag = false;
+    Button hoveredButton = Button::None, pressedButton = Button::None;
+    bool showingBack = false, draggingCard = false;
     POINT origin{};
     inline static constexpr std::array answerButtons{Button::Cpp98, Button::Cpp11, Button::Cpp14, Button::Cpp17,
                                                      Button::Cpp20};
-    std::array<RectF, static_cast<std::size_t>(Button::Count)> zones{};
-    RectF &bounds(Button id) { return zones[static_cast<std::size_t>(id)]; }
+    static_assert(answerButtons.size() == std::size(Game::standards));
+    std::array<Gdiplus::RectF, static_cast<std::size_t>(Button::Count)> zones{};
+    Gdiplus::RectF &bounds(Button id) { return zones[static_cast<std::size_t>(id)]; }
     static int answerYear(Button id);
-    float factor = 1;
-    bool dragging = false;
-    Setting hot = Setting::None;
-    int pending = 100;
+    float popupScale = 1;
+    bool draggingScale = false;
+    Setting hoveredSetting = Setting::None;
+    int pendingScale = 100;
     struct IconCache {
         HICON handles[6][257]{};
         ~IconCache() {
@@ -111,10 +109,10 @@ class Application {
     void layout();
     void drawFrame(HWND, bool);
     void draw();
-    void play();
-    void panel();
+    void drawGame();
+    void drawProfile();
     void bar(float, float, float, int, int);
-    static Color col(int v);
+    static Gdiplus::Color col(int v);
     static COLORREF colorRef(int);
     COLORREF logoTint();
     HICON appIcon(int);
@@ -122,12 +120,13 @@ class Application {
     void cat(float, float, float);
     void gear(float, float);
     void drawAvatar(float, float, float, Button);
-    void box(RectF, float, int, int = -1);
+    void box(Gdiplus::RectF, float, int, int = -1);
     void dot(float, float, float, int);
-    void label(S, RectF, float, int, bool = false, bool = false, bool = false, bool = false);
-    void button(Button, RectF, S, bool = false, int = -1, float = 16);
-    int current();
-    void preview(RectF, float, int, int, int, bool);
+    void label(std::wstring, Gdiplus::RectF, float, int, bool = false, bool = false, bool = false,
+               bool = false);
+    void button(Button, Gdiplus::RectF, std::wstring, bool = false, int = -1, float = 16);
+    int currentZoom();
+    void preview(Gdiplus::RectF, float, int, int, int, bool);
     void paintSettings();
     bool positionSettings();
     void applySettings();

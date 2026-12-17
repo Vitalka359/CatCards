@@ -5,8 +5,8 @@ namespace {
 using U32 = std::uint32_t;
 // Stable little-endian wire format. No native bool, wchar_t or padding on disk.
 constexpr U32 magic = 0x32544343, version = 2;
-constexpr size_t sizeV2 = 8 * 4 + 2 * N + 202 + 4;
-static_assert(N <= 255);
+constexpr size_t sizeV2 = 8 * 4 + 2 * Game::cardCount + 202 + 4;
+static_assert(Game::cardCount <= 255);
 void put(Bytes &b, U32 value) {
     for (unsigned i = 0; i < 4; i++)
         b.push_back(static_cast<std::uint8_t>(value >> (i * 8)));
@@ -91,7 +91,7 @@ Bytes encode(const Snapshot &snapshot) {
     b.push_back(g.pos);
     b.push_back(g.end);
     b.push_back(g.choice);
-    for (int i = 0; i < N; i++)
+    for (int i = 0; i < Game::cardCount; i++)
         b.push_back(i < g.end ? g.order[i] : 0);
     for (int y : g.answer)
         b.push_back(y);
@@ -129,17 +129,17 @@ Read decode(const Bytes &b) {
     g.pos = b[29];
     g.end = b[30];
     g.choice = b[31];
-    for (int i = 0; i < N; ++i) {
+    for (int i = 0; i < Game::cardCount; ++i) {
         g.order[i] = b[32 + i];
-        g.answer[i] = b[32 + N + i];
+        g.answer[i] = b[32 + Game::cardCount + i];
         if (i >= g.end && g.order[i])
             return reject(L"Лишние индексы после конца очереди.");
     }
-    return finish(out, b, 32 + 2 * N, false);
+    return finish(out, b, 32 + 2 * Game::cardCount, false);
 }
 Read legacy(const Bytes &b) {
     // Session1: original Windows x64 layout, 100 cards, 2-byte UTF-16 units.
-    if (N != 100)
+    if (Game::cardCount != 100)
         return reject(L"Колода Session1 несовместима.", Result::incompatible);
     if (b.size() != 1032)
         return reject(L"Неизвестный размер Session1.");
@@ -150,7 +150,7 @@ Read legacy(const Bytes &b) {
     Snapshot out;
     auto &s = out.state;
     auto &g = s.game;
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < Game::cardCount; i++) {
         g.order[i] = int(word(b, 4 + 4 * i));
         g.answer[i] = int(word(b, 404 + 4 * i));
     }
