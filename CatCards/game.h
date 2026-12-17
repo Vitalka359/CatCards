@@ -20,7 +20,7 @@ struct Game {
                 ++count;
         return count;
     }
-    int answered() const { return cardCount - std::count(answer.begin(), answer.end(), 0); }
+    int answered() const { return cardCount - static_cast<int>(std::count(answer.begin(), answer.end(), 0)); }
     void start(std::mt19937 &rng, bool retry = false) {
         if (!retry)
             answer.fill(0);

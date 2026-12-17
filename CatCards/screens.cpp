@@ -98,8 +98,8 @@ void Application::drawGame() {
                     : Game::standards[i] == c.year            ? palette.good
                     : Game::standards[i] == state.game.choice ? palette.bad
                                                               : -1;
-        button(answerButtons[i], {contentLeft + (bw + 12) * i, y, bw, 57}, standard(Game::standards[i]), false,
-               color, 21);
+        button(answerButtons[i], {contentLeft + (bw + 12) * static_cast<float>(i), y, bw, 57},
+               standard(Game::standards[i]), false, color, 21);
     }
     if (state.game.choice)
         button(Button::Next, {clientWidth / 2 - 115, y + 67, 230, 38},
@@ -143,7 +143,7 @@ void Application::drawProfile() {
           {contentLeft + 31, y + 196, contentWidth - 62, 28}, 16, palette.sub, false, false, true);
     float w = (contentWidth - 68) / 5;
     for (std::size_t i = 0; i < answerButtons.size(); ++i) {
-        float x = contentLeft + 34 + w * i;
+        float x = contentLeft + 34 + w * static_cast<float>(i);
         int n = 0;
         for (auto c : deck)
             if (c.year == Game::standards[i])

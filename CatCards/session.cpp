@@ -88,18 +88,18 @@ Bytes encode(const Snapshot &snapshot) {
     put(b, s.theme);
     put(b, s.zoom);
     b.push_back(g.review);
-    b.push_back(g.pos);
-    b.push_back(g.end);
-    b.push_back(g.choice);
+    b.push_back(static_cast<std::uint8_t>(g.pos));
+    b.push_back(static_cast<std::uint8_t>(g.end));
+    b.push_back(static_cast<std::uint8_t>(g.choice));
     for (int i = 0; i < Game::cardCount; i++)
-        b.push_back(i < g.end ? g.order[i] : 0);
+        b.push_back(static_cast<std::uint8_t>(i < g.end ? g.order[i] : 0));
     for (int y : g.answer)
-        b.push_back(y);
+        b.push_back(static_cast<std::uint8_t>(y));
     bool ended = false;
     for (wchar_t c : s.name) {
         ended = ended || !c;
-        b.push_back(ended ? 0 : c & 255);
-        b.push_back(ended ? 0 : c >> 8);
+        b.push_back(static_cast<std::uint8_t>(ended ? 0 : c & 255));
+        b.push_back(static_cast<std::uint8_t>(ended ? 0 : c >> 8));
     }
     put(b, checksum(b.data(), b.size()));
     return b;
