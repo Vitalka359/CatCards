@@ -192,8 +192,12 @@ LRESULT Application::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_CLOSE:
-        if (!readName())
-            return 0;
+        if (!readName()) {
+            diag::displayPending();
+            if (MessageBoxW(h, L"Закрыть игру, оставив прежнее имя профиля?", L"CatCards",
+                            MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES)
+                return 0;
+        }
         if (!store.save(state)) {
             diag::displayPending();
             if (MessageBoxW(h, L"Последние изменения не сохранены. Закрыть игру без сохранения?", L"CatCards",

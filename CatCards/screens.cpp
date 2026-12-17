@@ -192,6 +192,10 @@ bool Application::readName() {
         diag::system(L"Чтение имени профиля");
         return false;
     }
+    // Keep pasted parts of a full name separated, even when they came from a spreadsheet.
+    for (int i = 0; i < count; ++i)
+        if (text[i] < 32 || (text[i] >= 127 && text[i] <= 159))
+            text[i] = L' ';
     auto candidate = state;
     std::copy_n(text, 101, candidate.name);
     if (auto reason = session::validate(candidate)) {
