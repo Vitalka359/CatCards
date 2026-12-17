@@ -29,5 +29,5 @@ const wchar_t *validate(const State &state);
 std::uint32_t checksum(const std::uint8_t *bytes, size_t count);
 Bytes encode(const Snapshot &snapshot);
 Read decode(const Bytes &bytes);
-Read legacy(const Bytes &bytes);
+Read decodeSession1(const Bytes &bytes);
 } // namespace session

@@ -5,7 +5,7 @@ namespace {
 using namespace session;
 constexpr wchar_t path[] = L"Software\\Vitalka359\\CatCards";
 constexpr const wchar_t *slots[] = {L"Session2A", L"Session2B"};
-Read readSlot(const wchar_t *name, bool old = false) {
+Read readSlot(const wchar_t *name, Read (*decoder)(const Bytes &) = decode) {
     Bytes bytes(2048);
     DWORD size = DWORD(bytes.size()), type{};
     LONG status =
@@ -21,7 +21,7 @@ Read readSlot(const wchar_t *name, bool old = false) {
     if (type != REG_BINARY)
         return {Result::corrupt, {}, L"Ожидалось двоичное значение реестра."};
     bytes.resize(size);
-    return old ? legacy(bytes) : decode(bytes);
+    return decoder(bytes);
 }
 } // namespace
 void SessionStore::load(State &target) {
@@ -43,10 +43,10 @@ void SessionStore::load(State &target) {
         generation = found.generation;
         if (problem.empty())
             previous = encode(found);
-        if (!problem.empty())
+        else
             problem += L"Загружена исправная копия раунда. ";
     } else {
-        auto old = readSlot(L"Session1", true);
+        auto old = readSlot(L"Session1", decodeSession1);
         if (old.result == Result::valid) {
             target = old.snapshot.state;
             if (!problem.empty())
@@ -83,17 +83,18 @@ bool SessionStore::save(const State &state) {
         warned = true;
         return false;
     }
-    if (auto why = validate(state)) {
-        diag::report(std::wstring(L"Раунд не сохранён. ") + why);
-        return false;
-    }
-    if (generation == UINT64_MAX) {
-        diag::report(L"Исчерпан счётчик сохранений. Предыдущая запись сохранена.");
-        return false;
-    }
-    if (!warned && active >= 0 && encode({state, generation}) == previous)
+    if (!warned && !previous.empty() && encode({state, generation}) == previous)
         return true;
+
     auto bytes = encode({state, generation + 1});
+    if (bytes.empty()) {
+        if (auto reason = validate(state))
+            diag::report(std::wstring(L"Раунд не сохранён. ") + reason);
+        else
+            diag::report(L"Исчерпан счётчик сохранений. Предыдущая запись сохранена.");
+        return false;
+    }
+
     const int next = active == 0 ? 1 : 0;
     LONG status =
         RegSetKeyValueW(HKEY_CURRENT_USER, path, slots[next], REG_BINARY, bytes.data(), DWORD(bytes.size()));

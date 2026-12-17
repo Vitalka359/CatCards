@@ -137,7 +137,7 @@ Read decode(const Bytes &b) {
     }
     return finish(out, b, 32 + 2 * Game::cardCount, false);
 }
-Read legacy(const Bytes &b) {
+Read decodeSession1(const Bytes &b) {
     // Session1: original Windows x64 layout, 100 cards, 2-byte UTF-16 units.
     if (Game::cardCount != 100)
         return reject(L"Колода Session1 несовместима.", Result::incompatible);
