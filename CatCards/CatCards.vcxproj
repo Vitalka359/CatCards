@@ -54,7 +54,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>gdiplus.lib;d3d11.lib;ole32.lib;comdlg32.lib;gdi32.lib;user32.lib;advapi32.lib;shell32.lib;uuid.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>gdiplus.lib;d3d11.lib;ole32.lib;comdlg32.lib;gdi32.lib;user32.lib;advapi32.lib;shell32.lib;shlwapi.lib;uuid.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -74,6 +74,7 @@
     <ClInclude Include="game.h" />
     <ClInclude Include="deck.h" />
     <ClInclude Include="avatar_storage.h" />
+    <ClInclude Include="png_header.h" />
     <ClInclude Include="avatar.h" />
     <ClInclude Include="profile_avatar_svg.h" />
     <Image Include="menu_cat.png" />

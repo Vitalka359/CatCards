@@ -1,11 +1,47 @@
 #pragma once
 #include "avatar_storage.h"
 #include "profile_avatar_svg.h"
+#include "png_header.h"
 #include <commdlg.h>
+#include <shlwapi.h>
 #include <memory>
 #include <string>
 
 namespace avatar {
+inline bool openPng(const wchar_t *path, IStream **input) {
+    HRESULT result = SHCreateStreamOnFileEx(path, STGM_READ | STGM_SHARE_DENY_WRITE, FILE_ATTRIBUTE_NORMAL,
+                                            FALSE, nullptr, input);
+    STATSTG info{};
+    if (SUCCEEDED(result))
+        result = (*input)->Stat(&info, STATFLAG_NONAME);
+    if (FAILED(result)) {
+        diag::system(L"Открытие PNG", result);
+        return false;
+    }
+    if (info.cbSize.QuadPart > 20u * 1024 * 1024) {
+        diag::report(L"Размер PNG превышает 20 МБ.");
+        return false;
+    }
+    PngHeader header{};
+    ULONG count = 0;
+    result = (*input)->Read(header.data(), static_cast<ULONG>(header.size()), &count);
+    if (FAILED(result)) {
+        diag::system(L"Чтение заголовка PNG", result);
+        return false;
+    }
+    if (count != header.size() || !validPngHeader(header)) {
+        diag::report(
+            L"Неверный заголовок PNG или размеры вне диапазона от 1 до 8192 пикселей по каждой стороне.");
+        return false;
+    }
+    result = (*input)->Seek(LARGE_INTEGER{}, STREAM_SEEK_SET, nullptr);
+    if (FAILED(result)) {
+        diag::system(L"Возврат к началу PNG", result);
+        return false;
+    }
+    return true;
+}
+
 struct Assets {
     Microsoft::WRL::ComPtr<IStream> stream;
     std::unique_ptr<Gdiplus::Bitmap> logo;
@@ -83,13 +119,7 @@ struct Assets {
         auto ext = path + dialog.nFileExtension;
         bool svg = lstrcmpiW(ext, L"svg") == 0;
         next->themed = svg;
-        WIN32_FILE_ATTRIBUTE_DATA attr{};
-        if (!GetFileAttributesExW(path, GetFileExInfoStandard, &attr)) {
-            diag::system(L"Чтение атрибутов аватара");
-            return;
-        }
-        if (attr.nFileSizeHigh || attr.nFileSizeLow > (svg ? 512u * 1024 : 20u * 1024 * 1024) ||
-            (!svg && lstrcmpiW(ext, L"png"))) {
+        if (!svg && lstrcmpiW(ext, L"png")) {
             MessageBoxW(owner, L"Выбери PNG до 20 МБ или SVG до 512 КБ.", L"Аватар", MB_ICONWARNING);
             return;
         }
@@ -99,15 +129,18 @@ struct Assets {
                 if (!profile_avatar_svg::Render(path, image))
                     return;
             } else {
-                Gdiplus::Bitmap source(path);
+                Microsoft::WRL::ComPtr<IStream> input;
+                if (!openPng(path, input.GetAddressOf()))
+                    return;
+                Gdiplus::Bitmap source(input.Get());
                 auto loaded = source.GetLastStatus();
                 if (loaded != Gdiplus::Ok) {
                     diag::graphics(L"Декодирование PNG", loaded);
                     return;
                 }
-                int w = source.GetWidth(), h = source.GetHeight();
+                const UINT w = source.GetWidth(), h = source.GetHeight();
                 GUID type{};
-                if (w <= 0 || h <= 0 || w > 8192 || h > 8192 || source.GetRawFormat(&type) != Gdiplus::Ok ||
+                if (!w || !h || w > maxPngSide || h > maxPngSide || source.GetRawFormat(&type) != Gdiplus::Ok ||
                     !IsEqualGUID(type, Gdiplus::ImageFormatPNG)) {
                     MessageBoxW(owner, L"Выбери корректный PNG размером до 8192 × 8192.", L"Аватар",
                                 MB_ICONWARNING);
@@ -116,9 +149,10 @@ struct Assets {
                 Gdiplus::Graphics canvas(&image);
                 canvas.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
                 canvas.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-                int crop = std::min(w, h);
-                auto drawn = canvas.DrawImage(&source, Gdiplus::Rect(0, 0, side, side), (w - crop) / 2,
-                                              (h - crop) / 2, crop, crop, Gdiplus::UnitPixel);
+                const int crop = static_cast<int>(std::min(w, h));
+                auto drawn =
+                    canvas.DrawImage(&source, Gdiplus::Rect(0, 0, side, side), (static_cast<int>(w) - crop) / 2,
+                                     (static_cast<int>(h) - crop) / 2, crop, crop, Gdiplus::UnitPixel);
                 if (drawn != Gdiplus::Ok) {
                     diag::graphics(L"Масштабирование PNG", drawn);
                     return;
