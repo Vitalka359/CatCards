@@ -1,3 +1,4 @@
+#include "avatar_storage.h"
 #include "png_header.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_message.hpp>
@@ -30,4 +31,18 @@ TEST_CASE("PNG signature and IHDR must precede the dimensions", "[avatar]") {
         changed[i] ^= 1;
         CHECK_FALSE(avatar::validPngHeader(changed));
     }
+}
+
+TEST_CASE("Stored avatars require an exact record size and a binary theme flag", "[avatar]") {
+    auto picture = std::make_unique<avatar::Picture>();
+    constexpr auto size = sizeof(avatar::Picture);
+    CHECK(avatar::validPicture(*picture, size));
+    CHECK_FALSE(avatar::validPicture(*picture, 0));
+    CHECK_FALSE(avatar::validPicture(*picture, size - 1));
+    CHECK_FALSE(avatar::validPicture(*picture, size + 1));
+
+    picture->themed = 1;
+    CHECK(avatar::validPicture(*picture, size));
+    picture->themed = 2;
+    CHECK_FALSE(avatar::validPicture(*picture, size));
 }

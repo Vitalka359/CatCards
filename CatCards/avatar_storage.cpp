@@ -69,8 +69,13 @@ std::unique_ptr<Picture> importPicture(const std::wstring &folder) {
                                     picture.get(), &size);
     if (missing(error))
         return {};
-    if (error || size != pictureSize || picture->themed > 1) {
-        diag::system(L"Чтение аватара из реестра", error ? error : ERROR_INVALID_DATA);
+    if (error != ERROR_SUCCESS && error != ERROR_MORE_DATA) {
+        diag::system(L"Чтение аватара из реестра", error);
+        return {};
+    }
+    if (error == ERROR_MORE_DATA || !validPicture(*picture, size)) {
+        diag::report(L"Старый аватар повреждён. Используется стандартное изображение.");
+        removeRegistryPicture();
         return {};
     }
     if (writePicture(folder, *picture))
@@ -102,7 +107,7 @@ std::unique_ptr<Picture> loadPicture() {
         error = ERROR_INVALID_DATA;
     else if (!ReadFile(file, picture.get(), pictureSize, &count, nullptr))
         error = GetLastError();
-    else if (count != pictureSize || picture->themed > 1)
+    else if (!validPicture(*picture, count))
         error = ERROR_INVALID_DATA;
     CloseHandle(file);
     if (error) {
