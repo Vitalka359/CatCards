@@ -8,6 +8,8 @@
 
 **Карточный тренажёр по стандартам C++ для Windows**
 
+[**Скачать для Windows x64**](https://github.com/Vitalka359/CatCards/releases/latest/download/CatCards-Windows-x64.zip) · [Описание релиза](https://github.com/Vitalka359/CatCards/releases/latest)
+
 C++17 · Win32 API · GDI+ · Direct2D · CMake · CTest
 
 [Игровая логика](CatCards/game.h) · [Интерфейс](CatCards/CatCards.cpp) · [Тесты](tests/test.cpp) · [Сборка](#сборка)

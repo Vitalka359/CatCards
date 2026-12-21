@@ -18,6 +18,9 @@ if(WIN32)
     CatCards/storage.cpp
     CatCards/window.cpp
   )
+  if(MSVC)
+    set_property(TARGET CatCards PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  endif()
   target_include_directories(CatCards PRIVATE CatCards)
   target_link_libraries(CatCards PRIVATE gdiplus d3d11 ole32 comdlg32 gdi32 user32 advapi32 shell32 shlwapi uuid)
   set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT CatCards)

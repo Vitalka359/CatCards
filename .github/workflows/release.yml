@@ -1,0 +1,62 @@
+name: Publish CatCards
+
+on:
+  workflow_call:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CatCards-Windows-x64
+
+      - name: Check dependencies and package the tested executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=build/Release/CatCards.exe
+          file "$exe" | grep 'PE32+.*x86-64'
+          objdump -p "$exe" | awk '/DLL Name:/ {print $3}' | tee imports
+          test -s imports
+          if grep -Ei '^(msvcp[0-9]|vcruntime|concrt|ucrtbase|api-ms-win-crt)' imports; then
+            echo "::error::Unexpected dynamic C++ runtime dependency"
+            exit 1
+          fi
+          zip -j CatCards-Windows-x64.zip "$exe" LICENSE
+          unzip -t CatCards-Windows-x64.zip
+          sha256sum CatCards-Windows-x64.zip > checksum
+          cat checksum
+
+      - name: Publish v1.0.0 and verify the download
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          existing=$(gh release list --limit 1 --json tagName --jq '.[].tagName')
+          if [[ -n "$existing" ]]; then
+            echo "::error::A release already exists: $existing"
+            exit 1
+          fi
+          test -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/v1.0.0" --jq '.[].ref')"
+          cat > notes.md <<'EOF'
+          **Windows 10 и 11, x64. Установка не требуется.**
+
+          Скачайте **CatCards-Windows-x64.zip** в разделе Assets, распакуйте архив и запустите `CatCards.exe`.
+
+          ### В первом выпуске
+
+          - 100 карточек по C++98, C++11, C++14, C++17 и C++20 с объяснениями и примерами кода.
+          - Ответы мышью и клавишами 1–5, повторение ошибок в конце раунда.
+          - Личный кабинет со статистикой по стандартам и аватаром в PNG или SVG.
+          - Шесть цветовых схем, масштаб от 80 до 250% и сохранение прогресса.
+          EOF
+          gh release create v1.0.0 CatCards-Windows-x64.zip --target "$GITHUB_SHA" \
+            --title "CatCards v1.0.0" --notes-file notes.md
+          gh release view v1.0.0 --json url,assets,targetCommitish,isDraft
+          gh release download v1.0.0 --pattern CatCards-Windows-x64.zip --dir check
+          (cd check && sha256sum -c ../checksum)

@@ -26,3 +26,19 @@ jobs:
 
       - name: Run CTest
         run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+
+      - name: Save Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CatCards-Windows-x64
+          path: |
+            build/Release/CatCards.exe
+            LICENSE
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v1.0.0'
+    needs: build-and-test
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
