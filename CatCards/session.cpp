@@ -7,6 +7,7 @@ using U32 = std::uint32_t;
 constexpr U32 magic = 0x32544343, version = 2;
 constexpr size_t sizeV2 = 8 * 4 + 2 * Game::cardCount + 202 + 4;
 static_assert(Game::cardCount <= 255);
+static_assert(sizeof(wchar_t) == 2, "Session format requires 16-bit wchar_t");
 void put(Bytes &b, U32 value) {
     for (unsigned i = 0; i < 4; i++)
         b.push_back(static_cast<std::uint8_t>(value >> (i * 8)));
@@ -67,7 +68,7 @@ const wchar_t *validate(const State &s) {
             return L"Некорректная пара UTF-16 в имени.";
         if (!c)
             return s.game.validationError();
-        if (c < 32 || c == 127 || U32(c) > 65535)
+        if (c < 32 || c == 127)
             return L"Недопустимый символ в имени.";
         high = c >= 0xd800 && c <= 0xdbff;
     }
