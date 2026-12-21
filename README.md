@@ -4,6 +4,8 @@
 
 # CatCards
 
+[![CI](https://github.com/Vitalka359/CatCards/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vitalka359/CatCards/actions/workflows/ci.yml)
+
 **Карточный тренажёр по стандартам C++ для Windows**
 
 C++17 · Win32 API · GDI+ · Direct2D · CMake · CTest

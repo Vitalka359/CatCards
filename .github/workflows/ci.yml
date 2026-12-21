@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Windows x64 · Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configure CMake
+        run: cmake -S . -B build -A x64 -DBUILD_TESTING=ON
+
+      - name: Build Release
+        run: cmake --build build --config Release
+
+      - name: Run CTest
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
