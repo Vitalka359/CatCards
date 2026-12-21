@@ -56,6 +56,12 @@ TEST_CASE("Truncated, modified and inconsistent records are rejected", "[session
     }
 }
 
+TEST_CASE("Decoding rejects a zero save generation", "[session]") {
+    const auto bytes = encode({newSession(), 0});
+    REQUIRE(!bytes.empty());
+    REQUIRE(decode(bytes).result == Result::corrupt);
+}
+
 TEST_CASE("Newest valid slot wins and inaccessible data is protected", "[session]") {
     const auto s = newSession();
     auto first = decode(encode({s, 7})), second = decode(encode({s, 8}));

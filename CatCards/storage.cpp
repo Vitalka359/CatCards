@@ -76,8 +76,6 @@ bool SessionStore::save(const State &state) {
     if (bytes.empty()) {
         if (auto reason = validate(state))
             diag::report(std::wstring(L"Раунд не сохранён. ") + reason);
-        else
-            diag::report(L"Исчерпан счётчик сохранений. Предыдущая запись сохранена.");
         return false;
     }
 

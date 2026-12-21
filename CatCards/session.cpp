@@ -76,7 +76,7 @@ const wchar_t *validate(const State &s) {
 Bytes encode(const Snapshot &snapshot) {
     auto &s = snapshot.state;
     auto &g = s.game;
-    if (!snapshot.generation || validate(s))
+    if (validate(s))
         return {};
     Bytes b;
     b.reserve(sizeV2);
